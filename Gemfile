@@ -6,6 +6,8 @@ gem "rails", "~> 8.1.4", ">= 8.1.4.1"
 gem "propshaft"
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", ">= 5.0"
+# Admin logs (audit + admin actions) live in a small SQLite file in storage/.
+gem "sqlite3", ">= 2.1"
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]

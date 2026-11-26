@@ -45,6 +45,8 @@ Rails.application.configure do
 
   # Replace the default in-process memory cache store with a durable alternative.
   # One process: memory is plenty. Several dynos/servers: point this at Redis/Memcached.
+  config.active_record.dump_schema_after_migration = false
+
   config.cache_store = :memory_store, { size: 64 * 1024 * 1024 }
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to

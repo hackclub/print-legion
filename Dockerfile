@@ -23,4 +23,6 @@ RUN SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile
 EXPOSE 3000
 
 # SECRET_KEY_BASE and AIRTABLE_API_KEY (or AIRTABLE_KEY) must be provided at runtime.
-CMD ["bin/rails", "server", "-b", "0.0.0.0", "-p", "3000"]
+# storage/ holds the admin log database and the HCB token: mount a volume there.
+RUN mkdir -p storage
+CMD ["sh", "-c", "bin/rails db:prepare && exec bin/rails server -b 0.0.0.0 -p 3000"]
