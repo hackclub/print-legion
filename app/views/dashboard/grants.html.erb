@@ -53,10 +53,12 @@
       <% @grants.each do |g| %>
         <% card = @cards&.dig(g[:url]) if g[:url] %>
         <li class="dash-grant<%= " is-closed" if card && %w[cancelled expired].include?(card.status) %>" data-purpose="<%= g[:purpose] %>">
+          <% amount_cents = card&.amount_cents || (g[:amount] && (g[:amount] * 100).round) %>
           <span class="dash-grant-amount"><%=
-            if card&.amount_cents then money.(card.amount_cents)
-            elsif g[:amount] then number_to_currency(g[:amount], precision: (g[:amount] % 1).zero? ? 0 : 2)
-            else "–" end %></span>
+            if amount_cents.nil? then "–"
+            elsif (amount_cents % 100).zero? then money.(amount_cents)
+            else safe_join([number_to_currency(amount_cents / 100, precision: 0), tag.span(format(".%02d", amount_cents % 100), class: "dash-grant-cents")])
+            end %></span>
           <span class="dash-grant-info">
             <span class="dash-grant-head">
               <span class="dash-grant-purpose"><%= card&.purpose || g[:purpose] || "grant card" %></span>

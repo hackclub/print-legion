@@ -1853,6 +1853,9 @@ body[data-live="home"] .main {
     font-size: 36px;
     line-height: 1;
 }
+.dash-grant-cents {
+    font-size: 0.55em;
+}
 .dash-grant-info {
     display: flex;
     flex-direction: column;
