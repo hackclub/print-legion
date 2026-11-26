@@ -6,6 +6,13 @@ require "json"
 module SlackNotifier
   module_function
 
+  # Text people typed (names, YSWS) can't become mentions or links:
+  # Slack only treats <…> as markup, so encode those and &.
+  def escape(text) = text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
+
+  # A mention, only for a real Slack ID.
+  def mention(id) = id.to_s.match?(/\A[UW][A-Z0-9]{6,20}\z/) ? "<@#{id}>" : "someone"
+
   # [ok, error, ts] — never raises. ts is the message's id, for replying in
   # its thread (pass it as thread_ts).
   def post(channel, text, blocks: nil, thread_ts: nil)

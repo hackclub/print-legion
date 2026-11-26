@@ -1,29 +1,21 @@
-# Be sure to restart your server when you modify this file.
-
-# Define an application-wide content security policy.
-# See the Securing Rails Applications Guide for more information:
-# https://guides.rubyonrails.org/security.html#content-security-policy-header
-
-# Rails.application.configure do
-#   config.content_security_policy do |policy|
-#     policy.default_src :self, :https
-#     policy.font_src    :self, :https, :data
-#     policy.img_src     :self, :https, :data
-#     policy.object_src  :none
-#     policy.script_src  :self, :https
-#     policy.style_src   :self, :https
-#     # Specify URI for violation reports
-#     # policy.report_uri "/csp-violation-report-endpoint"
-#   end
-#
-#   # Generate session nonces for permitted importmap, inline scripts, and inline styles.
-#   config.content_security_policy_nonce_generator = ->(request) { request.session.id.to_s }
-#   config.content_security_policy_nonce_directives = %w(script-src style-src)
-#
-#   # Automatically add `nonce` to `javascript_tag`, `javascript_include_tag`, and `stylesheet_link_tag`
-#   # if the corresponding directives are specified in `content_security_policy_nonce_directives`.
-#   # config.content_security_policy_nonce_auto = true
-#
-#   # Report violations without enforcing the policy.
-#   # config.content_security_policy_report_only = true
-# end
+# Content Security Policy: scripts only from this site (the loader's two
+# inline scripts carry a per-request nonce), no framing, and forms may only
+# post here or hand off to Hack Club Auth and HCB (the sign-in redirects).
+# Inline style attributes are used for small things (progress bar widths),
+# so styles allow 'unsafe-inline'.
+Rails.application.configure do
+  config.content_security_policy do |policy|
+    policy.default_src :self
+    policy.script_src :self
+    policy.style_src :self, :unsafe_inline, "https://fonts.googleapis.com"
+    policy.font_src :self, :data, "https://fonts.gstatic.com"
+    policy.img_src :self, :https, :data, :blob # Airtable attachments, Slack avatars, Hack Club banner
+    policy.connect_src :self
+    policy.object_src :none
+    policy.base_uri :self
+    policy.frame_ancestors :none
+    policy.form_action :self, -> { HackClubAuthConfig::HOST }, -> { HcbConfig::HOST } # read per request: those initializers load later
+  end
+  config.content_security_policy_nonce_generator = ->(_request) { SecureRandom.base64(16) }
+  config.content_security_policy_nonce_directives = %w[script-src]
+end

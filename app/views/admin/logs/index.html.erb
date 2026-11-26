@@ -10,7 +10,7 @@
 <section class="dash-section">
   <p class="dash-hint"><%= admin_log ?
     "Everything admins did: grants sent, topped up or cancelled, prizes sent or marked, HCB connections." :
-    "What printers did: sign-ins and sign-outs, grant requests, prints submitted and grants they cancelled." %> Kept for 3 months.</p>
+    "What printers did: sign-ins and sign-outs, email changes, grant requests, prints submitted and grants they cancelled." %> Kept for 3 months.</p>
   <%= form_with url: send(path), method: :get, class: "admin-search admin-log-filters" do |f| %>
     <%= f.search_field :q, value: @q, placeholder: admin_log ? "printer, admin, purpose or grant id" : "printer or Slack ID", class: "dash-input", autocomplete: "off", spellcheck: false %>
     <%= f.select :kind, [["every event", ""]] + @kinds.map { [Event::ACTIONS.fetch(_1, _1), _1] }, { selected: @kind }, class: "dash-input admin-select" %>
@@ -36,7 +36,7 @@
         </thead>
         <tbody>
           <% @events.each do |e| %>
-            <tr class="<%= "is-failed" if %w[airtable_failed hcb_failed].include?(e.result) %>">
+            <tr class="<%= "is-failed" if %w[airtable_failed hcb_failed].include?(e.result) || e.needs_check? %>">
               <td class="admin-when"><time datetime="<%= e.created_at.utc.iso8601 %>" title="<%= e.created_at.utc.strftime("%-d %b %Y %H:%M UTC") %>"><%= e.created_at.utc.strftime("%-d %b, %H:%M") %></time></td>
               <td><span class="admin-event is-<%= e.action.dasherize %>"><%= e.label %></span></td>
               <% if admin_log %><td><%= e.actor&.split("@")&.first %></td><% end %>
@@ -46,7 +46,18 @@
                 <% if e.action == "sign_in" %><%= { "signed_in" => "signed in", "admin_only" => "admin (not a printer)", "not_a_printer" => "refused: not a printer", "no_slack_id" => "refused: no Slack ID" }.fetch(e.result.to_s, e.result) %>
                 <% else %><%= e.summary %><% end %>
                 <% if (url = e.details_hash["card_url"]) %> · <a class="u" href="<%= url %>" target="_blank" rel="noopener">card</a><% end %>
-                <% if e.result == "sending" %> · <span class="admin-warn">didn't finish: check HCB</span><% end %>
+                <% if e.needs_check? %>
+                  <% st = e.details_hash["state"] || {} %>
+                  <% doing = if st["withdrawing"] then "withdrawing #{number_to_currency(st["withdrawing"].to_i / 100.0)} from the recipient's card"
+                             elsif st["transferring"] then "transferring #{number_to_currency(st["transferring"].to_i / 100.0)} from #{e.details_hash["hcb_org"]}"
+                             elsif e.action == "grant_topped_up" then "topping up the card"
+                             elsif e.action == "print_approved" then "charging the YSWS"
+                             else "sending the grant"
+                             end %>
+                  <span class="admin-warn">stopped while <%= doing %>. Check HCB: did it go through?</span>
+                  <%= button_to "yes, it went through", admin_resolve_path(id: e.id), method: :post, params: { went_through: "1" }, class: "pill pill-orange", form_class: "admin-retry-form" %>
+                  <%= button_to "no, it didn't", admin_resolve_path(id: e.id), method: :post, params: { went_through: "0" }, class: "pill pill-cyan", form_class: "admin-retry-form" %>
+                <% elsif e.result == "sending" %> · <span class="dash-print-meta">in progress</span><% end %>
                 <% if e.action == "print_approved" && (st = e.details_hash["state"]) %>
                   <span class="dash-print-meta"><%= [("#{number_to_currency(st["withdrawn"].to_i / 100.0)} from the card" if st.key?("withdrawn")),
                     (if st["notified"] == "sent" then (n = Array(e.details_hash["organizers"]).size).zero? ? "posted in Slack (nobody pinged)" : "#{n} #{"organizer".pluralize(n)} pinged" end), ("Slack ping failed (#{st["notified"].delete_prefix("failed: ")})" if st["notified"].to_s.start_with?("failed")),

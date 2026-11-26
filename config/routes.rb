@@ -46,6 +46,7 @@ Rails.application.routes.draw do
     get "audit", to: "logs#audit"
     get "log", to: "logs#admin"
     post "log/:id/retry", to: "logs#retry", as: :retry, constraints: { id: /\d+/ }
+    post "log/:id/resolve", to: "logs#resolve", as: :resolve, constraints: { id: /\d+/ }
     get "hcb", to: "hcb#show"
     post "hcb/connect", to: "hcb#connect", as: :hcb_connect
   end

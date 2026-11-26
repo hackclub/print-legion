@@ -3,6 +3,7 @@
 module Admin
   class PrizesController < BaseController
     def index
+      @email_changes = Event.recent_email_changes
       @q = params[:q].to_s.strip.first(200)
       @show = params[:show] == "all" ? "all" : "owed"
       printers = @q.present? ? AdminDirectory.search(@q, limit: 200) : AdminDirectory.printers.values
@@ -17,6 +18,7 @@ module Admin
       printer, standing = found
       prize = standing.prize
       cents = cents_param(params[:amount]) || prize.amount_cents
+      return back(alert: large_message(cents)) unless large_confirmed?(cents)
       event = GrantSender.send!(admin: admin_email, printer:, amount_cents: cents, airtable_purpose: prize.airtable_purpose,
                                 hcb_purpose: prize.hcb_purpose, one_time_use: false, dedupe_key: standing.key,
                                 action: "prize_sent", summary: prize.airtable_purpose, steps: standing.steps)

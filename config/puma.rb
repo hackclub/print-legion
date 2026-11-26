@@ -37,3 +37,9 @@ plugin :tmp_restart
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.
 # In other environments, only set the PID file if requested.
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
+
+# Print Legion runs as ONE process: its locks and rate limits live in this
+# process's memory. More workers would let a double click through.
+if ENV.fetch("WEB_CONCURRENCY", "0").to_i > 1
+  raise "Print Legion must run as a single process (unset WEB_CONCURRENCY): its locks and rate limits are in memory."
+end

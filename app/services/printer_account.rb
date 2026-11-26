@@ -11,6 +11,9 @@ class PrinterAccount
   Account = Struct.new(:id, :name, :avatar, :bio, :website, :email, :country, :active, :slack_id, :hackatime,
                        :total_grams, :print_ids, :grant_ids, :shipping_request_ids, keyword_init: true)
   Invalid = Class.new(StandardError) # message is safe to show the printer
+  # More than one printer row has this Slack ID: signing in to either would be
+  # a guess, so nobody signs in until staff merge them.
+  Duplicate = Class.new(StandardError)
 
   NAME_MAX = 40
   BIO_MAX = 500
@@ -100,25 +103,16 @@ class PrinterAccount
     # Returns the labels of what actually changed (nothing changed: no write).
     def update_details(id, name: nil, bio: nil, website: nil, active: nil)
       wanted = {}
-      unless name.nil?
-        name = name.to_s.unicode_normalize(:nfc).gsub(/[[:cntrl:]]/, "").squish
-        raise Invalid, "Your name can't be empty." if name.empty?
-        raise Invalid, "Keep your name to #{NAME_MAX} characters." if name.length > NAME_MAX
-        wanted[:display_name] = name
-      end
-      unless bio.nil?
-        bio = bio.to_s.unicode_normalize(:nfc).gsub("\r\n", "\n")
-                 .gsub(/[[:cntrl:]&&[^\n]]/, "")   # keep line breaks, drop other control characters
-                 .gsub(/[ \t]+$/, "").gsub(/\n{3,}/, "\n\n").strip
-        raise Invalid, "Keep your bio to #{BIO_MAX} characters." if bio.length > BIO_MAX
-        wanted[:bio] = bio
-      end
+      wanted[:bio] = clean_bio(bio) unless bio.nil?
       wanted[:active] = active unless active.nil?
-      return [] if wanted.empty? && website.nil?
+      return [] if wanted.empty? && [name, website].all?(&:nil?)
 
       current = client.find(P[:table], id)["fields"]
       now = { display_name: current[P[:display_name]].to_s.strip, bio: current[P[:bio]].to_s.strip,
               website: current[P[:website]].to_s.strip, active: !!current[P[:active]] }
+      # The name is checked only when it changes, so an old value
+      # that wouldn't pass today doesn't block saving the rest.
+      wanted[:display_name] = clean_name(name) unless name.nil? || name.to_s.squish == now[:display_name]
       # Checked only when it changed, so an old value that isn't a link (some
       # rows hold "Upcoming" or a city) doesn't block saving the rest.
       wanted[:website] = clean_website(website) unless website.nil? || website.to_s.strip == now[:website]
@@ -129,6 +123,22 @@ class PrinterAccount
       expire_public_profiles
       Rails.cache.delete("live:stats:v1") if changes.key?(:active) # rank list follows active printers
       changes.keys.map { { display_name: "name", bio: "bio", website: "website", active: "active status" }[_1] }
+    end
+
+    def clean_name(raw)
+      name = raw.to_s.unicode_normalize(:nfc).gsub(/[[:cntrl:]]/, "").squish
+      raise Invalid, "Your name can't be empty." if name.empty?
+      raise Invalid, "Keep your name to #{NAME_MAX} characters." if name.length > NAME_MAX
+      raise Invalid, "Names can't contain < or >." if name.match?(/[<>]/)
+      name
+    end
+
+    def clean_bio(raw)
+      bio = raw.to_s.unicode_normalize(:nfc).gsub("\r\n", "\n")
+               .gsub(/[[:cntrl:]&&[^\n]]/, "")   # keep line breaks, drop other control characters
+               .gsub(/[ \t]+$/, "").gsub(/\n{3,}/, "\n\n").strip
+      raise Invalid, "Keep your bio to #{BIO_MAX} characters." if bio.length > BIO_MAX
+      bio
     end
 
     # "example.com" -> "https://example.com". Blank clears it. Only plain
@@ -178,18 +188,19 @@ class PrinterAccount
         raise Invalid, "That doesn't look like an email address."
       end
       owner = by_email(email)
-      return email if owner == id # already theirs
+      return [email, email] if owner == id # already theirs
       raise Invalid, "Another printer already uses that email." if owner
 
+      old = client.find(P[:table], id).dig("fields", P[:email]).to_s.strip.presence
       client.update(P[:table], id, { P[:email] => email })
-      email
+      [old, email]
     end
 
     private
 
     def by_slack(slack_id)
       return unless slack_id.to_s.match?(SLACK_ID)
-      match(%({#{P[:slack_id_name]}}='#{slack_id}'), P[:slack_id]) { _1 == slack_id }
+      match(%({#{P[:slack_id_name]}}='#{slack_id}'), P[:slack_id], unique: true) { _1 == slack_id }
     end
 
     def by_email(email)
@@ -200,9 +211,10 @@ class PrinterAccount
 
     # The formula narrows it down; the block re-checks each row in Ruby. Active
     # rows win if a person somehow has more than one.
-    def match(formula, field)
+    def match(formula, field, unique: false)
       records, = client.list(P[:table], fields: [field, P[:active]], formula:, page_size: 10)
       hits = records.select { yield _1.dig("fields", field) }
+      raise Duplicate, "#{hits.size} printer rows match #{field}" if unique && hits.size > 1
       (hits.find { _1.dig("fields", P[:active]) } || hits.first)&.dig("id")
     end
 

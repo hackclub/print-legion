@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_26_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_26_160000) do
   create_table "events", force: :cascade do |t|
     t.string "category", null: false
     t.string "action", null: false
@@ -25,6 +25,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_140000) do
     t.text "details"
     t.string "dedupe_key"
     t.datetime "created_at", null: false
+    t.datetime "updated_at"
     t.index ["category", "created_at"], name: "index_events_on_category_and_created_at"
     t.index ["dedupe_key"], name: "index_events_on_dedupe_key", unique: true
     t.index ["printer_id"], name: "index_events_on_printer_id"

@@ -80,8 +80,12 @@ class SentPrint
     need(:shipping_grant, @grant_urls.include?(v[:shipping_grant]), "Pick one of your grant cards.")
     need(:message_url, v[:message_url].match?(MESSAGE_URL), "Paste the link to your message in #printing-legion.")
     need(:recipient, v[:recipient].upcase.match?(SLACK_ID), "That doesn't look like a Slack ID (it starts with U).")
+    need(:recipient, v[:recipient].upcase != @account.slack_id.to_s.upcase, "That's your own Slack ID. Put the Slack ID of the person you printed for.")
     need(:github_url, v[:github_url].length <= 300 && v[:github_url].match?(GITHUB_URL), "Paste the project's GitHub link.")
     need(:recipient_grant, v[:recipient_grant].match?(GRANT_URL), "Paste the recipient's HCB grant link (hcb.hackclub.com/grants/…).")
+    own = @grant_urls.map { HcbClient.grant_id_from_url(_1) }.compact
+    need(:recipient_grant, !own.include?(HcbClient.grant_id_from_url(v[:recipient_grant])),
+         "That's one of your own grant cards. Paste the card the recipient will pay from.")
     need(:tracking, v[:tracking].present? && v[:tracking].length <= 200 && !v[:tracking].match?(%r{https?://|www\.}i),
          "Paste only the tracking number(s), no links.")
     need(:shipping_cost, money?(v[:shipping_cost], max: 500), "Enter the shipping cost in USD, like 4.20.")

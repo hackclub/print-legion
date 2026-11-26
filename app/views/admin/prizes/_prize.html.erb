@@ -14,7 +14,12 @@
           <%= form_with url: admin_send_prize_path(printer: printer.id, prize: prize.key, q: params[:q].presence, show: params[:show].presence), method: :post do |f| %>
             <label class="dash-field"><span class="control-label">amount (USD)</span>
               <%= f.text_field :amount, value: prize.amount_cents / 100, inputmode: "decimal", required: true, pattern: "\\d{1,4}(\\.\\d{1,2})?", class: "dash-input send-short" %></label>
+            <label class="dash-field"><span class="control-label">over $100? type the amount again</span>
+                    <%= f.text_field :confirm, inputmode: "decimal", autocomplete: "off", placeholder: "only needed over $100", class: "dash-input send-short" %></label>
             <p>An HCB grant to <b><%= printer.email %></b> for <%= prize.hcb_purpose.downcase %>, sent straight away.</p>
+            <% if (changed = @email_changes&.dig(printer.id)) %>
+              <p class="admin-warn">They changed this email <%= time_ago_in_words(changed) %> ago. Make sure it's really theirs.</p>
+            <% end %>
             <%= f.submit "send #{prize.label} grant", class: "cta cta-orange dash-save" %>
           <% end %>
         <% else %>

@@ -69,6 +69,19 @@ class PrintReview
       changes
     end
 
+    # Card id => [[print id, recipient Slack ID, printer record], …] across every
+    # print, to spot one card used for different recipients.
+    def card_usage
+      Rails.cache.fetch("prints:card-usage:v1", expires_in: 2.minutes) do
+        rows, = client.list(R[:table], fields: R.values_at(:recipient_grant, :recipient, :printer), all_pages: true)
+        rows.each_with_object({}) do |r, usage| # plain Hash: it goes in the cache
+          f = r["fields"]
+          (id = HcbClient.grant_id_from_url(f[R[:recipient_grant]].to_s.strip)) or next
+          (usage[id] ||= []) << [r["id"], f[R[:recipient]].to_s.strip.upcase.presence, Array(f[R[:printer]]).first]
+        end
+      end
+    end
+
     def mark!(id, approved:, fulfilled:)
       client.update(R[:table], id, { R[:approved] => approved, R[:fulfilled] => fulfilled })
     end

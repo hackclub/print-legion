@@ -46,12 +46,23 @@ class PrintCharger
 
     # Does whatever steps are left. Returns the event; raises Failed with what
     # happened if a step failed (the event then holds a retry).
+    #
+    # Before each HCB money call the amount is saved as "withdrawing" or
+    # "transferring". If the site dies mid-call, the next run finds that mark
+    # with no result and stops, asking an admin to check HCB (see resolve!),
+    # instead of possibly doing it twice.
     def run!(event)
       d = event.details_hash
       st = d["state"] ||= {}
       cost = event.amount_cents
       hcb = HcbClient.instance
-      save = -> { event.update!(details: d.to_json) }
+      save = -> { event.update!(details: d.to_json, updated_at: Time.current) }
+      step = "checking the recipient's card"
+
+      if (pending = %w[withdrawing transferring].find { st.key?(_1) })
+        event.update!(result: "needs_check", updated_at: Time.current)
+        raise Failed, "The last try stopped while #{pending} #{usd(st[pending])}. Check HCB to see whether it went through, then pick an answer in the admin log."
+      end
 
       unless st.key?("withdrawn")
         grant = hcb.card_grant_with_org(d["grant_id"])
@@ -61,12 +72,20 @@ class PrintCharger
         end
         balance = grant["balance_cents"].to_i
         take = grant["status"] == "active" ? [balance, cost].min : 0
-        hcb.withdraw_card_grant(d["grant_id"], amount_cents: take) if take.positive?
-        st.merge!("withdrawn" => take, "card_balance" => balance, "card_amount" => grant["amount_cents"].to_i, "card_status" => grant["status"])
+        st.merge!("card_balance" => balance, "card_amount" => grant["amount_cents"].to_i, "card_status" => grant["status"])
+        if take.positive?
+          step = "withdrawing #{usd(take)} from the recipient's card"
+          st["withdrawing"] = take
+          save.()
+          hcb.withdraw_card_grant(d["grant_id"], amount_cents: take)
+        end
+        st.delete("withdrawing")
+        st["withdrawn"] = take
         save.()
       end
 
       if st["withdrawn"] < cost && !st.key?("notified")
+        step = "posting in Slack"
         ok, error, ts = SlackNotifier.post(CHANNEL, ping_message(d, st, cost))
         st["notified"] = ok ? "sent" : "failed: #{error}"
         if ok
@@ -78,24 +97,53 @@ class PrintCharger
       end
 
       unless st["transferred"]
-        name = "Print Legion: #{d["ysws"]} print, #{d["weight"].to_f.round}g"
-        t = hcb.transfer(from: d["hcb_org"], to: HcbConfig::ORG, amount_cents: cost, name:)
+        step = "transferring #{usd(cost)} from #{d["hcb_org"]} to Print Legion"
+        st["transferring"] = cost
+        save.()
+        t = hcb.transfer(from: d["hcb_org"], to: HcbConfig::ORG, amount_cents: cost,
+                         name: "Print Legion: #{d["ysws"]} print, #{d["weight"].to_f.round}g")
+        st.delete("transferring")
         st["transferred"] = t["id"].presence || true
         save.()
       end
 
       unless st["airtable"]
+        step = "ticking approved in Airtable"
         PrintReview.mark!(d["print_id"], approved: true, fulfilled: true)
         st["airtable"] = true
       end
-      event.update!(result: "ok", details: d.except("error").to_json)
+      event.update!(result: "ok", details: d.except("error").to_json, updated_at: Time.current)
       RecipientCard.forget(d["grant_id"])
       event
+    rescue Failed
+      raise
     rescue HcbClient::Error => e
       raise Failed, e.message if e.message.start_with?("The recipient") # from nothing_done!
-      fail_step!(event, d, "hcb_failed", e.is_a?(HcbClient::NotConnected) ? "HCB isn't connected (connect it on the HCB tab)" : e.message)
+      st&.delete("withdrawing") if e.status.to_i.between?(400, 499) # HCB refused: nothing moved
+      st&.delete("transferring") if e.status.to_i.between?(400, 499)
+      fail_step!(event, d, "hcb_failed", "#{step}: #{e.is_a?(HcbClient::NotConnected) ? "HCB isn't connected (connect it on the HCB tab)" : e.message}")
     rescue AirtableClient::Error => e
-      fail_step!(event, d, "airtable_failed", e.message)
+      fail_step!(event, d, "airtable_failed", "#{step}: #{e.message}")
+    rescue StandardError => e
+      # Never leave an entry "sending": keep any withdrawing/transferring mark,
+      # so the next run asks an admin to check HCB.
+      Rails.logger.error("Print approval #{event.id} crashed while #{step}: #{e.class}: #{e.message}")
+      event.update_columns(result: "hcb_failed", updated_at: Time.current,
+                           details: (d || {}).merge("error" => "#{step}: #{e.class}: #{e.message}".first(300)).to_json)
+      raise Failed, "Something broke while #{step}. Check the admin log before trying again."
+    end
+
+    # An admin's answer after checking HCB: did the call the site was making
+    # when it stopped go through?
+    def resolve!(event, went_through:)
+      d = event.details_hash
+      st = d["state"] || {}
+      if (amount = st.delete("withdrawing"))
+        st["withdrawn"] = amount if went_through
+      elsif (amount = st.delete("transferring"))
+        st["transferred"] = "checked by an admin" if went_through
+      end
+      event.update!(result: "hcb_failed", updated_at: Time.current, details: d.merge("state" => st).to_json)
     end
 
     def mark_paid!(admin:, print_id:)
@@ -128,28 +176,29 @@ class PrintCharger
 
     def fail_step!(event, details, result, message)
       st = details["state"] || {}
-      if st.empty? # nothing happened yet: free the print to be approved again
+      if st.except("card_balance", "card_amount", "card_status").empty? # nothing happened yet: free the print to be approved again
         event.destroy
         raise Failed, "HCB said no (#{message.delete_prefix("HCB ")}). Nothing was charged."
       end
       done = []
       done << "withdrew #{usd(st["withdrawn"])} from the card" if st.key?("withdrawn")
       done << "transferred the cost" if st["transferred"]
-      event.update!(result:, details: details.merge("error" => message.first(300)).to_json)
-      raise Failed, "Stopped partway: #{done.to_sentence.presence || "nothing moved"}, then #{result == "hcb_failed" ? "HCB" : "Airtable"} failed (#{message.first(120)}). Retry it from the admin log; finished steps won't repeat."
+      event.update!(result:, updated_at: Time.current, details: details.merge("error" => message.first(300)).to_json)
+      raise Failed, "Stopped partway: #{done.to_sentence.presence || "nothing moved"}, then #{result == "hcb_failed" ? "HCB" : "Airtable"} failed (#{message.first(220)}). Retry it from the admin log; finished steps won't repeat."
     end
 
     # The message in the channel: who to ping and what's wrong with the card.
     def ping_message(d, st, cost)
-      pings = Array(d["organizers"]).map { "<@#{_1}>" }.join(" ")
+      pings = Array(d["organizers"]).grep(/\A[UW][A-Z0-9]{6,20}\z/).map { SlackNotifier.mention(_1) }.join(" ")
       problem = case st["card_status"]
                 when "active" then "only had #{usd(st["card_balance"])} of the #{usd(cost)} it costs"
                 when "canceled" then "was cancelled"
-                else "has #{st["card_status"].presence || "a problem"}"
+                else "has #{SlackNotifier.escape(st["card_status"].presence || "a problem")}"
                 end
-      text = "#{pings} A *#{d["ysws"]}* print was just approved on Print Legion, but the recipient's card grant #{problem}. " \
-             "The full #{usd(cost)} is being charged to #{d["ysws"]}'s HCB organization instead. Details in the thread."
-      text += "\n_(Nobody to ping for #{d["ysws"]}: no organizers are listed, or they've all opted out.)_" if pings.empty?
+      ysws = SlackNotifier.escape(d["ysws"])
+      text = "#{pings} A *#{ysws}* print was just approved on Print Legion, but the recipient's card grant #{problem}. " \
+             "The full #{usd(cost)} is being charged to #{ysws}'s HCB organization instead. Details in the thread."
+      text += "\n_(Nobody to ping for #{ysws}: no organizers are listed, or they've all opted out.)_" if pings.empty?
       text.strip
     end
 
@@ -164,13 +213,14 @@ class PrintCharger
       weight = d["weight"].to_f.round(1).to_s.delete_suffix(".0")
       print_cents = (d["weight"].to_f / 1000 * PrintReview::PER_KG_CENTS).round
       shipping_cents = (d["shipping"].to_f * 100).round
-      card = "#{st["card_status"] == "canceled" ? "cancelled" : st["card_status"]} · #{usd(st["card_balance"])} left of #{usd(st["card_amount"])}"
+      esc = SlackNotifier.method(:escape)
+      card = "#{st["card_status"] == "canceled" ? "cancelled" : esc.(st["card_status"])} · #{usd(st["card_balance"])} left of #{usd(st["card_amount"])}"
       card += " (#{usd(st["withdrawn"])} taken off)" if st["withdrawn"].to_i.positive?
       fields = {
-        "Recipient" => d["recipient"] ? "<@#{d["recipient"]}>" : "unknown",
-        "Printer" => printer || "unknown",
+        "Recipient" => d["recipient"] ? SlackNotifier.mention(d["recipient"]) : "unknown",
+        "Printer" => esc.(printer || "unknown"),
         "Weight" => "#{weight} g",
-        "Country" => d["country"] || "not given",
+        "Country" => esc.(d["country"] || "not given"),
         "Print" => "#{usd(print_cents)} (#{weight} g × $50/kg)",
         "Shipping" => usd(shipping_cents),
         "Total" => "*#{usd(cost)}*",
@@ -179,12 +229,12 @@ class PrintCharger
       links = [["Slack post", d["message_url"]], ["GitHub", d["github_url"]], ["card", d["card_url"]]]
               .filter_map { |label, url| "<#{url}|#{label}>" if url.to_s.match?(%r{\Ahttps://[^\s|>]+\z}) }
       blocks = [
-        { type: "section", text: { type: "mrkdwn", text: "*#{d["ysws"]}* print · #{usd(cost)} charged to `#{d["hcb_org"]}` on HCB" } },
+        { type: "section", text: { type: "mrkdwn", text: "*#{esc.(d["ysws"])}* print · #{usd(cost)} charged to `#{esc.(d["hcb_org"])}` on HCB" } },
         { type: "section", fields: fields.map { |k, v| { type: "mrkdwn", text: "*#{k}*\n#{v}" } } }
       ]
       blocks << { type: "image", image_url: image, alt_text: "photo of the print" } if image.to_s.start_with?("https://")
       blocks << { type: "context", elements: [{ type: "mrkdwn", text: links.join(" · ") }] } if links.any?
-      text = "#{d["ysws"]} print: #{weight} g, shipping #{usd(shipping_cents)}, total #{usd(cost)}. Recipient's card: #{card}."
+      text = "#{esc.(d["ysws"])} print: #{weight} g, shipping #{usd(shipping_cents)}, total #{usd(cost)}. Recipient's card: #{card}."
       [text, blocks]
     end
 

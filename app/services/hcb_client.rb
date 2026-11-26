@@ -65,7 +65,7 @@ class HcbClient
   def card_grant(id) = get("/api/v4/card_grants/#{id!(id)}?expand=balance_cents")
 
   # Same, with the organization that issued it (id, slug, name).
-  def card_grant_with_org(id) = get("/api/v4/card_grants/#{id!(id)}?expand=balance_cents,organization")
+  def card_grant_with_org(id) = get("/api/v4/card_grants/#{id!(id)}?expand=balance_cents,organization,user")
 
   # status (active, frozen, inactive, canceled, ...), last4, ...
   def card(id) = get("/api/v4/cards/#{id!(id)}")

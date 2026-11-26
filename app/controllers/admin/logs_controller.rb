@@ -14,8 +14,10 @@ module Admin
     # Finishes an entry that stopped partway: the Airtable writes for a grant
     # HCB already sent, or the steps left of a print approval.
     def retry
-      event = Event.find_by(id: params[:id], category: "admin")
-      return redirect_to admin_log_path, alert: "Nothing to retry there." unless event && Event.needs_retry.exists?(event.id)
+      unless Event.claim_retry(params[:id])
+        return redirect_to admin_log_path, alert: "Nothing to retry there, or it's already being retried."
+      end
+      event = Event.find(params[:id])
       if event.action == "print_approved"
         begin
           PrintCharger.run!(event)
@@ -29,6 +31,30 @@ module Admin
       else
         redirect_to admin_log_path, alert: "Airtable still didn't take it. Try again in a minute."
       end
+    end
+
+    # After checking HCB: did the money call the site was making when it
+    # stopped go through?
+    def resolve
+      event = Event.find_by(id: params[:id], category: "admin")
+      return redirect_to admin_log_path, alert: "Nothing to answer there." unless event&.needs_check?
+      went_through = params[:went_through] == "1"
+      # Take it, so two answers can't both apply.
+      taken = Event.where(id: event.id, result: event.result).update_all(result: "resolving", updated_at: Time.current) == 1
+      return redirect_to admin_log_path, alert: "Someone else just answered that one." unless taken
+      event.reload
+      if event.action == "print_approved"
+        PrintCharger.resolve!(event, went_through:)
+      else
+        GrantSender.resolve!(event, went_through:)
+      end
+      Event.admin("hcb_checked", actor: admin_email, printer_id: event.printer_id, printer_name: event.printer_name, result: "ok",
+                                 summary: "#{event.label} ##{event.id}: #{went_through ? "went through" : "didn't go through"} on HCB")
+      notice = if event.destroyed? then "Got it. Nothing was sent, so it can be done again."
+               elsif %w[grant_sent prize_sent].include?(event.action) then "Got it. Marked as sent and ticked off; add its Grants Issued row in Airtable by hand."
+               else "Got it. Use retry to finish the rest."
+               end
+      redirect_to admin_log_path, notice:
     end
 
     private

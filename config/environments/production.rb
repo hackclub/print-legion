@@ -54,6 +54,9 @@ Rails.application.configure do
   config.i18n.fallbacks = true
 
   # Enable DNS rebinding protection and other `Host` header attacks.
+  # Only answer to Print Legion's own hostname(s) (APP_HOSTS, comma separated).
+  config.hosts = ENV.fetch("APP_HOSTS", "printlegion.hackclub.com").split(",").map(&:strip).reject(&:empty?)
+  config.host_authorization = { exclude: ->(request) { request.path == "/up" } } # health checks
   # config.hosts = [
   #   "example.com",     # Allow requests from example.com
   #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`

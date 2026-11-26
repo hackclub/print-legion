@@ -4,3 +4,7 @@
 log/*
 tmp/*
 public/assets
+
+# Runtime data: the admin log database and the HCB token (mount a volume)
+storage/*
+!storage/.keep

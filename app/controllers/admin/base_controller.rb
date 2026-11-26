@@ -17,6 +17,13 @@ module Admin
 
     def admin_email = current_admin_email
 
+    # Sending more than this needs the amount typed a second time.
+    LARGE_CENTS = 100_00
+
+    def large_confirmed?(cents) = cents <= LARGE_CENTS || cents_param(params[:confirm]) == cents
+
+    def large_message(cents) = "That's #{helpers.number_to_currency(cents / 100.0)}, over $100: type the amount again in the confirm box."
+
     # "12.50" -> 1250, or nil.
     def cents_param(raw)
       s = raw.to_s.strip.delete_prefix("$")

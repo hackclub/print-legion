@@ -47,4 +47,9 @@ Inter loads from Google Fonts. **Terminal Grotesque** (Velvetyne) is self-hosted
 
 ## Deploying
 
-Any Rack host works (`SECRET_KEY_BASE`, `AIRTABLE_API_KEY`, `RAILS_SERVE_STATIC_FILES=1` if no CDN). The cache is in-process memory; with several servers, point `config.cache_store` at Redis or Memcached.
+Any Rack host works (`SECRET_KEY_BASE`, `AIRTABLE_API_KEY`, `RAILS_SERVE_STATIC_FILES=1` if no CDN). See `.env.example` for the rest.
+
+- **One process.** Locks (grant requests, cancels) and rate limits live in the process's memory cache, so run a single Puma process (don't set `WEB_CONCURRENCY`; `config/puma.rb` refuses to start with more than one). Money moves (sends, approvals, top-ups) are also guarded in the database.
+- **A persistent volume at `storage/`.** It holds the admin log database (SQLite) and the encrypted HCB token. The Docker image runs `db:prepare` on start. `storage/` is in `.dockerignore`, so a local token or database never ends up in an image.
+- **`APP_HOSTS`**: the hostname(s) the site answers to (default `printlegion.hackclub.com`). Other hosts get a 403.
+- **After deploying**, an admin connects HCB once from `/admin/hcb` while signed in to HCB as printlegion@hackclub.com.

@@ -6,6 +6,7 @@ module Admin
       @requests = ShippingQueue.pending
       @printers = AdminDirectory.printers
       @default_cents = ShippingQueue.default_cents
+      @email_changes = Event.recent_email_changes
       queue_printers = @requests.filter_map { @printers[_1.printer_id] }.uniq
       @eligibility = checks_for(queue_printers)
       @last_grants = queue_printers.to_h { |p| [p.id, AdminDirectory.grants_for(p.id)] }
@@ -17,6 +18,7 @@ module Admin
       return redirect_to admin_grants_path, alert: "That request was already sent." if request.sent
       return redirect_to admin_grants_path, alert: "That request isn't linked to a printer." unless request.printer_id
       cents = cents_param(params[:amount]) or return redirect_to admin_grants_path, alert: "Enter an amount like 10 or 12.50."
+      return redirect_to admin_grants_path, alert: large_message(cents) unless large_confirmed?(cents)
       printer = AdminDirectory.printer!(request.printer_id)
       event = GrantSender.send!(admin: admin_email, printer:, amount_cents: cents, airtable_purpose: "Shipping Grant",
                                 hcb_purpose: "Shipping Grant", one_time_use: true, dedupe_key: "shipping:#{request.id}",
@@ -31,11 +33,12 @@ module Admin
     def topup
       grant = AdminDirectory.grant_by_hcb_id("cdg_#{params[:grant]}") or return not_ours
       cents = cents_param(params[:amount]) or return redirect_back_to(alert: "Enter an amount like 5 or 2.50.")
+      return redirect_back_to(alert: large_message(cents)) unless large_confirmed?(cents)
       printer = AdminDirectory.printers[grant.printer_id]
       event = GrantSender.top_up!(admin: admin_email, grant:, printer:, amount_cents: cents)
       redirect_back_to(**sent_flash(event, "Added #{helpers.number_to_currency(cents / 100.0)} to #{printer&.name || "that"}'s #{grant.purpose || "grant"}."))
     rescue GrantSender::AlreadyDone
-      redirect_back_to(alert: "That grant is already being topped up. Wait a few seconds.")
+      redirect_back_to(alert: "That card was just topped up (or is being). Wait 30 seconds and check it before topping up again.")
     rescue GrantSender::Failed => e
       redirect_back_to(alert: e.message)
     end

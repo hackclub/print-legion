@@ -44,6 +44,9 @@ class SessionsController < ApplicationController
       Event.audit("sign_in", result:, slack_id: identity.slack_id)
       render(identity.slack_id ? :not_a_printer : :no_slack, status: :forbidden)
     end
+  rescue PrinterAccount::Duplicate
+    reset_session
+    failed("There's more than one printer record with your Slack ID, so we can't tell which is yours. Ask in #printing-legion to get them merged.")
   rescue HackClubAuth::Error, AirtableClient::Error => e
     Rails.logger.warn("Sign-in failed: #{e.class}: #{e.message}")
     failed("We couldn't finish signing you in. Try again in a minute.")
@@ -61,6 +64,11 @@ class SessionsController < ApplicationController
   # can't be used to sign in as someone.
   def dev
     raise ActionController::RoutingError, "Not Found" unless Rails.env.development? && request.local?
+    # Signing in as an admin without Hack Club Auth needs DEV_ADMIN_LOGIN=1 too:
+    # a dev machine may hold a real HCB token.
+    if (params[:id] == "admin" || params[:email].present?) && ENV["DEV_ADMIN_LOGIN"] != "1"
+      raise ActionController::RoutingError, "Not Found"
+    end
     if params[:id] == "admin" # /dev/login/admin?email=…: an admin with no printer record
       sign_in!(nil, email: params[:email].presence)
       return redirect_to admin_root_path

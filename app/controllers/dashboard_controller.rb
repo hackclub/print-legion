@@ -119,7 +119,10 @@ class DashboardController < ApplicationController
   end
 
   def update_email
-    email = PrinterAccount.update_email(current_printer_id, params[:email])
+    old, email = PrinterAccount.update_email(current_printer_id, params[:email])
+    # Grants are paid to this address, so every change is on the audit log
+    # and flagged to admins for a week.
+    Event.audit("email_changed", summary: "#{old || "none"} → #{email}", **audit_who) if old != email
     redirect_to dashboard_grants_path, notice: "Email set to #{email}."
   rescue PrinterAccount::Invalid => e
     redirect_to dashboard_grants_path, alert: e.message

@@ -32,6 +32,9 @@
               <% if last %> · last grant: <%= last.purpose || "grant" %><%= last.amount ? " #{money.((last.amount * 100).round)}" : "" %><%= last.issued ? ", #{time_ago_in_words(last.issued)} ago" : "" %><% end %>
             </p>
             <p class="dash-print-meta">sends to <b><%= p&.email || "no email on record" %></b></p>
+            <% if p && (changed = @email_changes[p.id]) %>
+              <p class="admin-warn">They changed this email <%= time_ago_in_words(changed) %> ago. Make sure it's really theirs before sending.</p>
+            <% end %>
             <% if r.hcb_email && p&.email && !r.hcb_email.casecmp?(p.email) %>
               <p class="admin-warn">The request says <%= r.hcb_email %>. The grant still goes to the printer's own email.</p>
             <% end %>
@@ -48,6 +51,8 @@
                     <span class="control-label">amount (USD)</span>
                     <%= f.text_field :amount, value: format("%.2f", @default_cents / 100.0).delete_suffix(".00"), inputmode: "decimal", required: true, pattern: "\\d{1,4}(\\.\\d{1,2})?", class: "dash-input send-short" %>
                   </label>
+                  <label class="dash-field"><span class="control-label">over $100? type the amount again</span>
+                    <%= f.text_field :confirm, inputmode: "decimal", autocomplete: "off", placeholder: "only needed over $100", class: "dash-input send-short" %></label>
                   <p>A single-use card to <b><%= p.email %></b>. This sends money on HCB straight away.</p>
                   <%= f.submit "yes, send it", class: "cta cta-orange dash-save" %>
                 <% end %>
@@ -109,6 +114,8 @@
                       <%= form_with url: admin_topup_path(grant: g.hcb_id.delete_prefix("cdg_"), q: @q), method: :post do |f| %>
                         <label class="dash-field"><span class="control-label">add (USD)</span>
                           <%= f.text_field :amount, inputmode: "decimal", required: true, pattern: "\\d{1,4}(\\.\\d{1,2})?", placeholder: "5", class: "dash-input send-short" %></label>
+                        <label class="dash-field"><span class="control-label">over $100? type the amount again</span>
+                    <%= f.text_field :confirm, inputmode: "decimal", autocomplete: "off", placeholder: "only needed over $100", class: "dash-input send-short" %></label>
                         <p>Adds money to this card on HCB straight away. A single-use card that's already been spent won't take more.</p>
                         <%= f.submit "top up", class: "cta cta-orange dash-save" %>
                       <% end %>

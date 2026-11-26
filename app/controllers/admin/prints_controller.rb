@@ -12,6 +12,7 @@ module Admin
       @recipients = SlackDirectory.people(@prints.filter_map(&:recipient))
       @ysws_rows = YswsDirectory.all.index_by { _1.name.downcase }
       @every_ysws = YswsDirectory.every_name
+      @card_usage = (PrintReview.card_usage rescue {})
       @cards = begin
         RecipientCard.for_urls(@prints.reject(&:approved).map(&:recipient_grant))
       rescue HcbClient::Error => e
@@ -38,6 +39,8 @@ module Admin
     end
 
     def approve
+      cost = PrintReview.find(params[:id]).cost_cents
+      return back(alert: large_message(cost)) unless large_confirmed?(cost)
       event = PrintCharger.approve!(admin: admin_email, print_id: params[:id])
       d = event.details_hash
       st = d["state"]

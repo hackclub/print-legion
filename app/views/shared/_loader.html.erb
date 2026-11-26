@@ -13,7 +13,7 @@
   </div>
 </div>
 <% if passive %>
-<script>try { sessionStorage.removeItem("pl-loading"); } catch (_) {}</script>
+<script nonce="<%= content_security_policy_nonce %>">try { sessionStorage.removeItem("pl-loading"); } catch (_) {}</script>
 <% else %>
-<script>try { if (sessionStorage.getItem("pl-loading")) document.getElementById("loader").classList.add("is-loading"); } catch (_) {}</script>
+<script nonce="<%= content_security_policy_nonce %>">try { if (sessionStorage.getItem("pl-loading")) document.getElementById("loader").classList.add("is-loading"); } catch (_) {}</script>
 <% end %>

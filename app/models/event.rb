@@ -21,7 +21,9 @@ class Event < ApplicationRecord
     "print_marked_paid" => "print marked paid",
     "print_edited" => "print edited",
     "ysws_created" => "YSWS added",
-    "ysws_updated" => "YSWS changed"
+    "ysws_updated" => "YSWS changed",
+    "hcb_checked" => "checked on HCB",
+    "email_changed" => "email changed"
   }.freeze
 
   validates :category, inclusion: { in: CATEGORIES }
@@ -29,6 +31,29 @@ class Event < ApplicationRecord
 
   scope :newest, -> { order(created_at: :desc, id: :desc) }
   scope :needs_retry, -> { where(result: %w[airtable_failed hcb_failed]) }
+  STUCK_AFTER = 5.minutes
+  # Started moving money and never finished (the process died, or HCB never
+  # answered): only an admin looking at HCB can say what happened.
+  scope :stuck, -> { where(category: "admin", result: "sending").where("coalesce(updated_at, created_at) < ?", STUCK_AFTER.ago) }
+
+  def stuck? = result == "sending" && (updated_at || created_at) < STUCK_AFTER.ago
+
+  # Needs an admin to check HCB and say whether the last money call went through.
+  def needs_check? = result == "needs_check" || stuck?
+
+  # For the admin log tab's count: anything an admin has to act on.
+  # printer record id => when their email last changed, for the past week.
+  def self.recent_email_changes
+    where(action: "email_changed", created_at: 7.days.ago..).group(:printer_id).maximum(:created_at)
+  end
+
+  def self.attention_count = needs_retry.count + where(result: "needs_check").count + stuck.count
+
+  # Takes a failed entry for one retry. Only one request can win; the others
+  # get false. Two clicks on "retry" can't move money twice.
+  def self.claim_retry(id)
+    needs_retry.where(id:, category: "admin").update_all(result: "sending", updated_at: Time.current) == 1
+  end
 
   def details_hash = (JSON.parse(details.to_s) rescue {})
 

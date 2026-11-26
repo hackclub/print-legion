@@ -44,7 +44,11 @@ class ApplicationController < ActionController::Base
 
   # Admins are listed by email in ADMIN_EMAILS. The email is the one Hack Club
   # Auth gave at sign-in, never the editable printer email.
-  def admin? = session_fresh? && AdminConfig.admin?(session[:email])
+  # Admin pages move money, so admin access lasts 12 hours from sign-in (the
+  # printer dashboard keeps its 14 days).
+  ADMIN_TTL = 12.hours
+
+  def admin? = session_fresh? && Time.now.to_i - session[:signed_in_at].to_i < ADMIN_TTL.to_i && AdminConfig.admin?(session[:email])
 
   # Signed in only as an admin (no printer record): admin pages only.
   def admin_only? = admin? && !signed_in?
