@@ -1288,6 +1288,20 @@ body[data-live="home"] .main {
     margin: 0 0 0 21px;
 }
 
+/* ---------- joining (/join) ---------- */
+
+.join-card {
+    max-width: 640px;
+}
+.join-card > p {
+    margin: 0;
+}
+.join-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
 /* ---------- sent-print form (/dashboard/send) ---------- */
 
 .send-intro {

@@ -11,6 +11,11 @@ class DashboardController < ApplicationController
   def show
     @account = PrinterAccount.load(current_printer_id)
     @eligibility = Eligibility.for(@account, hca_id: session[:hca_id])
+    @countries = begin
+      PrinterAccount.countries
+    rescue AirtableClient::Error
+      [@account.country].compact
+    end
     # A failing check switches the printer off (and keeps them off: see update_profile).
     if @eligibility.locked? && @account.active
       PrinterAccount.update_details(current_printer_id, active: false)
@@ -95,7 +100,7 @@ class DashboardController < ApplicationController
 
   def update_profile
     raw = params[:profile]
-    profile = raw.is_a?(ActionController::Parameters) ? raw.permit(:display_name, :bio, :website, :active, :avatar) : {}
+    profile = raw.is_a?(ActionController::Parameters) ? raw.permit(:display_name, :bio, :website, :country, :active, :avatar) : {}
     active = profile.key?(:active) ? ActiveModel::Type::Boolean.new.cast(profile[:active]) : nil
     blocked = nil
     # Switching on needs both eligibility checks to pass, whatever the form sent.
@@ -107,7 +112,7 @@ class DashboardController < ApplicationController
       end
     end
     saved = PrinterAccount.update_details(current_printer_id, name: profile[:display_name].presence, bio: profile[:bio],
-                                                          website: profile[:website], active:)
+                                                          website: profile[:website], country: profile[:country].presence, active:)
     if profile[:avatar].present?
       PrinterAccount.update_avatar(current_printer_id, profile[:avatar])
       saved << "picture"

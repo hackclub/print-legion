@@ -9,6 +9,8 @@ Rails.application.routes.draw do
   get "login", to: "sessions#new"
   get "oauth/callback", to: "sessions#callback"
   delete "logout", to: "sessions#destroy"
+  get "join", to: "signups#new"   # first sign-in: become a printer
+  post "join", to: "signups#create"
   get "dev/login/:id", to: "sessions#dev", as: :dev_login, constraints: ->(req) { req.local? } if Rails.env.development?
 
   get "dashboard", to: "dashboard#show"

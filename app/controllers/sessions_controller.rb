@@ -38,11 +38,15 @@ class SessionsController < ApplicationController
       sign_in!(nil, hca_id: identity.id, email: identity.email, slack_id: identity.slack_id)
       Event.audit("sign_in", result: "admin_only", actor: identity.email.downcase, slack_id: identity.slack_id)
       redirect_to admin_root_path
+    elsif identity.slack_id # new: join Print Legion
+      reset_session
+      session[:signup] = { "slack_id" => identity.slack_id, "email" => identity.email, "hca_id" => identity.id, "at" => Time.now.to_i }
+      Event.audit("sign_in", result: "new_printer", slack_id: identity.slack_id)
+      redirect_to join_path
     else
       reset_session
-      result = identity.slack_id ? "not_a_printer" : "no_slack_id"
-      Event.audit("sign_in", result:, slack_id: identity.slack_id)
-      render(identity.slack_id ? :not_a_printer : :no_slack, status: :forbidden)
+      Event.audit("sign_in", result: "no_slack_id")
+      render :no_slack, status: :forbidden
     end
   rescue PrinterAccount::Duplicate
     reset_session

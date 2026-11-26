@@ -101,18 +101,19 @@ class PrinterAccount
 
     # Name, bio and active flag in one write. nil means "not sent, leave it".
     # Returns the labels of what actually changed (nothing changed: no write).
-    def update_details(id, name: nil, bio: nil, website: nil, active: nil)
+    def update_details(id, name: nil, bio: nil, website: nil, country: nil, active: nil)
       wanted = {}
       wanted[:bio] = clean_bio(bio) unless bio.nil?
       wanted[:active] = active unless active.nil?
-      return [] if wanted.empty? && [name, website].all?(&:nil?)
+      return [] if wanted.empty? && [name, website, country].all?(&:nil?)
 
       current = client.find(P[:table], id)["fields"]
       now = { display_name: current[P[:display_name]].to_s.strip, bio: current[P[:bio]].to_s.strip,
-              website: current[P[:website]].to_s.strip, active: !!current[P[:active]] }
-      # The name is checked only when it changes, so an old value
+              website: current[P[:website]].to_s.strip, country: current[P[:country]].to_s.strip, active: !!current[P[:active]] }
+      # Name and country are checked only when they change, so an old value
       # that wouldn't pass today doesn't block saving the rest.
       wanted[:display_name] = clean_name(name) unless name.nil? || name.to_s.squish == now[:display_name]
+      wanted[:country] = clean_country(country) unless country.nil? || country.to_s.strip == now[:country]
       # Checked only when it changed, so an old value that isn't a link (some
       # rows hold "Upcoming" or a city) doesn't block saving the rest.
       wanted[:website] = clean_website(website) unless website.nil? || website.to_s.strip == now[:website]
@@ -122,7 +123,37 @@ class PrinterAccount
       client.update(P[:table], id, changes.to_h { |k, v| [P[k], v] })
       expire_public_profiles
       Rails.cache.delete("live:stats:v1") if changes.key?(:active) # rank list follows active printers
-      changes.keys.map { { display_name: "name", bio: "bio", website: "website", active: "active status" }[_1] }
+      changes.keys.map { { display_name: "name", bio: "bio", website: "website", country: "country", active: "active status" }[_1] }
+    end
+
+    # Joins someone to Print Legion: a new printer row with their Slack ID and
+    # email from Hack Club Auth, plus what they told us. Returns the record id.
+    # Raises Invalid (safe to show) or Duplicate.
+    def sign_up!(slack_id:, email:, name:, country:, bio:, website:, active:, avatar_url: nil)
+      raise Invalid, "Your Hack Club account has no Slack ID." unless slack_id.to_s.match?(SLACK_ID)
+      raise Invalid, "You're already a printer. Sign in again." if by_slack(slack_id)
+      email = email.to_s.strip.downcase
+      raise Invalid, "Your Hack Club account has no email address." unless email.match?(URI::MailTo::EMAIL_REGEXP)
+      raise Invalid, "That email is already on another printer's record. Ask in #printing-legion." if by_email(email)
+
+      fields = {
+        P[:slack_id] => slack_id, P[:email] => email, P[:display_name] => clean_name(name),
+        P[:country] => clean_country(country), P[:bio] => clean_bio(bio), P[:active] => !!active
+      }
+      fields[P[:website]] = clean_website(website) if website.to_s.strip.present?
+      fields[P[:profile_picture]] = [{ url: avatar_url }] if avatar_url.to_s.start_with?("https://")
+      rec = client.create(P[:table], fields)
+      expire_public_profiles
+      Rails.cache.delete("live:stats:v1")
+      rec["id"]
+    end
+
+    # Countries on the printers table's Country field (10 min cache).
+    def countries
+      Rails.cache.fetch("schema:printers:countries:v1", expires_in: 10.minutes) do
+        field = client.table_schema(P[:table])["fields"].find { _1["id"] == P[:country] }
+        Array(field&.dig("options", "choices")).filter_map { _1["name"] }
+      end
     end
 
     def clean_name(raw)
@@ -139,6 +170,13 @@ class PrinterAccount
                .gsub(/[ \t]+$/, "").gsub(/\n{3,}/, "\n\n").strip
       raise Invalid, "Keep your bio to #{BIO_MAX} characters." if bio.length > BIO_MAX
       bio
+    end
+
+    def clean_country(raw)
+      country = raw.to_s.strip
+      choice = countries.find { _1.casecmp?(country) }
+      raise Invalid, "Pick your country from the list." unless choice
+      choice
     end
 
     # "example.com" -> "https://example.com". Blank clears it. Only plain

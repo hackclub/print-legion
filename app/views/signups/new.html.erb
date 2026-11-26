@@ -1,0 +1,44 @@
+<% content_for :title, "join · print legion" %>
+<% content_for :live, "dashboard" %>
+<% content_for :favicon, "guyblue.png" %>
+<% content_for :logo, "guyblue.png guyred.png guygreen.png" %>
+<%= render "shared/back" %>
+<div class="title-row">
+  <h1 class="page-title">join print legion</h1>
+</div>
+<% if flash[:alert] %><p class="flash flash-bad" role="alert"><%= flash[:alert] %></p><% end %>
+
+<section class="dash-section join">
+  <div class="dash-card join-card">
+    <p>Welcome! You're not a printer yet, so tell us a little about yourself. Before you join, make sure you <a class="u" href="<%= doc_path("printers") %>">meet the requirements</a>: your own 3D printer (or unrestricted access to one), able to ship packages, and 18 or younger.</p>
+    <% if @eligibility && !@eligibility.can_activate? %>
+      <p class="admin-warn">Hack Club Auth says your YSWS eligibility is "<%= @eligibility.ysws_label %>". You can still join, but you'll stay inactive (off the printers page) until that's sorted.</p>
+    <% end %>
+
+    <%= form_with url: join_path, method: :post, scope: nil, class: "join-form" do |f| %>
+      <div class="dash-field">
+        <span class="control-label">from your Hack Club account</span>
+        <p class="send-readonly"><span class="dash-mono"><%= @signup["slack_id"] %></span> <span class="dash-print-meta"><%= @signup["email"] %></span></p>
+        <span class="dash-hint">Grants are sent to this email. You can change it later on your dashboard's grants tab.</span>
+      </div>
+      <label class="dash-field">
+        <span class="control-label">display name</span>
+        <%= f.text_field :name, value: @values[:name], required: true, maxlength: PrinterAccount::NAME_MAX, autocomplete: "nickname", class: "dash-input" %>
+      </label>
+      <label class="dash-field">
+        <span class="control-label">country</span>
+        <span class="dash-hint">Where you print and ship from.</span>
+        <%= f.select :country, @countries, { include_blank: "pick a country…", selected: @values[:country] }, { required: true, class: "dash-input send-select" } %>
+      </label>
+      <label class="dash-field">
+        <span class="control-label">bio <span class="dash-count" data-count-for="bio"></span></span>
+        <%= f.text_area :bio, value: @values[:bio], required: true, maxlength: PrinterAccount::BIO_MAX, rows: 4, placeholder: "What you print on, what you like printing…", class: "dash-input dash-textarea", id: "bio" %>
+      </label>
+      <label class="dash-field">
+        <span class="control-label">website (optional)</span>
+        <%= f.text_field :website, value: @values[:website], maxlength: PrinterAccount::WEBSITE_MAX, inputmode: "url", autocomplete: "url", spellcheck: false, placeholder: "yoursite.com", class: "dash-input" %>
+      </label>
+      <%= f.submit "join print legion", class: "cta cta-orange dash-save" %>
+    <% end %>
+  </div>
+</section>

@@ -7,9 +7,9 @@ Signing up as a printer is quite easy, there's only a handful of requirements! Y
 - Not be banned from Hackatime for fraud.
 - Be 18 or younger.
 
-To sign up, you need to fill this form → https://forms.hackclub.com/printing-legion
+To sign up, sign in on the [printer dashboard](https://printlegion.hackclub.com/login) with Hack Club Auth. The first time, you'll be asked for your country, a short bio and your website (optional), and that's it!
 
-Once you sign up, you may also need a grant to cover shipping costs. To receive a $10 shipping grant, fill out this form → https://forms.hackclub.com/printing-legion-active-grants
+Once you sign up, you may also need a grant to cover shipping costs. To receive a $10 shipping grant, press "request a shipping grant" on the [grants tab](https://printlegion.hackclub.com/dashboard/grants) of your dashboard.
 
 ## Claiming a Print!
 
@@ -20,7 +20,7 @@ You can claim any print in [#printing-legion][slack] that's close to you.
 - Printing is not free, and you need to tell the recipient exactly how much the print costs! Costs are fixed at $50/kg (whatever it says in the slicer) plus any additional shipping costs. For example, a 200 gram print that needs $8 to ship will cost $18. You need to tell your recipient to keep this amount of money in their grant unused, as it will be withdrawn after shipping.
 - ⚠️ You are not allowed to exchange sensitive card information such as card numbers or the CVV!
 - Once you print their parts, use your shipping grant to book a parcel or purchase a label! You'll need to ask the person for two main details: their shipping address and their HCB card URL. The card URL can be found in the address bar on the page for their HCB card, and looks something like this → `https://hcb.hackclub.com/grants/......`
-- After shipping the package, you need to fill out this form → https://forms.hackclub.com/sent-print
+- After shipping the package, log it on the [sent-print page](https://printlegion.hackclub.com/dashboard/send) of your dashboard.
 
 ## Prizes and Filament
 
@@ -33,7 +33,7 @@ Being a part of Print Legion also earns you certain rewards.
 - After 12 prints shipped, you can get a $60 grant to buy a label printer to make sending out packages much easier!
 
 If you think you qualify for any of these extra prizes, DM me to request your grant!\
-Grants are sent to the email address you used when signing up for Print Legion, you can ask me to get it changed to your preferred HCB email.\
+Grants are sent to the email on your dashboard's grants tab, so make sure it's the one you use on HCB.\
 A print shipped is considered one project!
 
 ## FAQ

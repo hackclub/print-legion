@@ -43,7 +43,7 @@
               <td><%= e.printer_name || (admin_log ? "" : e.actor) %><% if e.slack_id %> <span class="dash-mono"><%= e.slack_id %></span><% end %></td>
               <% if admin_log %><td><%= e.amount_cents ? number_to_currency(e.amount_cents / 100.0, precision: (e.amount_cents % 100).zero? ? 0 : 2) : "" %></td><% end %>
               <td class="admin-details">
-                <% if e.action == "sign_in" %><%= { "signed_in" => "signed in", "admin_only" => "admin (not a printer)", "not_a_printer" => "refused: not a printer", "no_slack_id" => "refused: no Slack ID" }.fetch(e.result.to_s, e.result) %>
+                <% if e.action == "sign_in" %><%= { "signed_in" => "signed in", "admin_only" => "admin (not a printer)", "not_a_printer" => "refused: not a printer", "no_slack_id" => "refused: no Slack ID", "new_printer" => "new: sent to sign up" }.fetch(e.result.to_s, e.result) %>
                 <% else %><%= e.summary %><% end %>
                 <% if (url = e.details_hash["card_url"]) %> · <a class="u" href="<%= url %>" target="_blank" rel="noopener">card</a><% end %>
                 <% if e.needs_check? %>

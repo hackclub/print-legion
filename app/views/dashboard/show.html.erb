@@ -78,6 +78,10 @@
         <%= f.text_area :bio, value: @account.bio, maxlength: PrinterAccount::BIO_MAX, rows: 4, placeholder: "What you print on, what you like printing…", class: "dash-input dash-textarea" %>
       </label>
       <label class="dash-field">
+        <span class="control-label">country</span>
+        <%= f.select :country, (@countries | [@account.country].compact), { include_blank: @account.country ? false : "pick a country…", selected: @account.country }, { class: "dash-input send-select" } %>
+      </label>
+      <label class="dash-field">
         <span class="control-label">website</span>
         <%= f.text_field :website, value: @account.website, maxlength: PrinterAccount::WEBSITE_MAX, inputmode: "url", autocomplete: "url", spellcheck: false, placeholder: "yoursite.com", class: "dash-input" %>
         <span class="dash-hint">Linked from your card on the printers page. Leave it empty for no link.</span>

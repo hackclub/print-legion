@@ -9,6 +9,7 @@ class Event < ApplicationRecord
   ACTIONS = {
     "sign_in" => "sign-in",
     "sign_out" => "sign-out",
+    "signed_up" => "joined",
     "grant_requested" => "grant request",
     "print_submitted" => "print submitted",
     "grant_cancelled" => "grant cancelled",
