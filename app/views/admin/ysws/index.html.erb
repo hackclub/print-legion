@@ -6,8 +6,14 @@
 
 <section class="dash-section">
   <p class="dash-hint">Active YSWS are on the sent-print form. Approving a print charges its YSWS's HCB organization, so each needs one (and Print Legion's HCB account must be a manager there). Organizers are pinged in Slack when a recipient's card can't cover a print.</p>
-  <h2 class="admin-heading">YSWS <span class="admin-count"><%= @rows.size %></span></h2>
-  <% if @rows.empty? %><p class="dash-empty">No YSWS yet. Add one below.</p><% end %>
+  <div class="admin-search">
+    <% { "all" => "all", "active" => "active", "inactive" => "inactive" }.each do |key, label| %>
+      <% n = key == "all" ? @all_rows.size : @all_rows.count { key == "active" ? _1.active : !_1.active } %>
+      <a class="admin-tab<%= " is-active" if @show == key %>" href="<%= admin_ysws_index_path(show: (key unless key == "all")) %>"<%= ' aria-current="true"'.html_safe if @show == key %>><%= label %> <span class="admin-tab-count admin-count"><%= n %></span></a>
+    <% end %>
+  </div>
+  <h2 class="admin-heading"><%= { "all" => "YSWS", "active" => "active YSWS", "inactive" => "inactive YSWS" }[@show] %> <span class="admin-count"><%= @rows.size %></span></h2>
+  <% if @rows.empty? %><p class="dash-empty"><%= @all_rows.empty? ? "No YSWS yet. Add one below." : "None here." %></p><% end %>
   <ol class="admin-list">
     <% @rows.each do |y| %>
       <% c = @counts[y.name.downcase] || { total: 0, pending: 0 } %>

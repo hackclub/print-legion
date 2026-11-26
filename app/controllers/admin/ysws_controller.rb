@@ -3,10 +3,16 @@
 module Admin
   class YswsController < BaseController
     def index
-      @rows = YswsDirectory.all
-      @missing = YswsDirectory.every_name.reject { |n| @rows.any? { _1.name.casecmp?(n) } }
+      @show = %w[active inactive].include?(params[:show]) ? params[:show] : "all"
+      @all_rows = YswsDirectory.all
+      @rows = case @show
+              when "active" then @all_rows.select(&:active)
+              when "inactive" then @all_rows.reject(&:active)
+              else @all_rows
+              end
+      @missing = YswsDirectory.every_name.reject { |n| @all_rows.any? { _1.name.casecmp?(n) } }
       counts = PrintReview.list(status: "all").group_by { _1.ysws.to_s.downcase }
-      @counts = counts.transform_values { |ps| { total: ps.size, pending: ps.count { !_1.approved } } }
+      @counts = counts.transform_values { |ps| { total: ps.size, pending: ps.count(&:reviewable?) } }
       @people = SlackDirectory.people(@rows.flat_map(&:organizers))
     end
 
