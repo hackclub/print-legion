@@ -59,13 +59,14 @@ class AirtableClient
   end
 
   # Sets the given fields (keys are field IDs) on one record. Returns the record.
-  def update(table, id, fields)
-    request(:patch, "/v0/#{@base_id}/#{table}/#{record_id!(id)}", { fields:, returnFieldsByFieldId: true })
+  # typecast: true lets Airtable add a select option that doesn't exist yet.
+  def update(table, id, fields, typecast: false)
+    request(:patch, "/v0/#{@base_id}/#{table}/#{record_id!(id)}", { fields:, returnFieldsByFieldId: true, typecast: })
   end
 
   # Creates one record (keys are field IDs). Returns it, fields keyed by ID.
-  def create(table, fields)
-    request(:post, "/v0/#{@base_id}/#{table}", { fields:, returnFieldsByFieldId: true })
+  def create(table, fields, typecast: false)
+    request(:post, "/v0/#{@base_id}/#{table}", { fields:, returnFieldsByFieldId: true, typecast: })
   end
 
   # Deletes one record. Only used to roll back a record this app just created.

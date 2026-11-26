@@ -22,7 +22,7 @@ class FixtureAirtableClient
     load(table).find { _1["id"] == id } or raise AirtableClient::Error, "Airtable 404: NOT_FOUND"
   end
 
-  def update(table, id, fields)
+  def update(table, id, fields, typecast: false)
     current = find(table, id)["fields"]
     # Like Airtable: [{ "id" => "att…" }] keeps those existing attachments.
     fields = fields.to_h do |k, v|
@@ -47,7 +47,7 @@ class FixtureAirtableClient
     update(table, id, field => current + [att])
   end
 
-  def create(table, fields)
+  def create(table, fields, typecast: false)
     id = "rec#{SecureRandom.alphanumeric(14)}"
     rec = { "id" => id, "createdTime" => Time.now.utc.iso8601, "fields" => fields.transform_keys(&:to_s) }
     LOCK.synchronize { CREATED[table] << rec }

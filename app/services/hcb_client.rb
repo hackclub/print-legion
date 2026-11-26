@@ -64,8 +64,23 @@ class HcbClient
   # balance_cents, card_id, ...
   def card_grant(id) = get("/api/v4/card_grants/#{id!(id)}?expand=balance_cents")
 
+  # Same, with the organization that issued it (id, slug, name).
+  def card_grant_with_org(id) = get("/api/v4/card_grants/#{id!(id)}?expand=balance_cents,organization")
+
   # status (active, frozen, inactive, canceled, ...), last4, ...
   def card(id) = get("/api/v4/cards/#{id!(id)}")
+
+  # Takes money off a card grant, back to the organization that issued it.
+  def withdraw_card_grant(id, amount_cents:) = post("/api/v4/card_grants/#{id!(id)}/withdraw", amount_cents: cents!(amount_cents))
+
+  # id, slug, name, ... of an organization (to check a slug before saving it).
+  def organization(slug) = get("/api/v4/organizations/#{org!(slug)}")
+
+  # Moves money from one HCB organization to another (needs transfers:write
+  # and a manager on the source organization).
+  def transfer(from:, to:, amount_cents:, name:)
+    post("/api/v4/organizations/#{org!(from)}/transfers", to_organization_id: org!(to), amount_cents: cents!(amount_cents), name: name.to_s.first(100))
+  end
 
   # Returns the remaining balance to the organization. Can't be undone.
   def cancel_card_grant(id) = post("/api/v4/card_grants/#{id!(id)}/cancel")
@@ -127,6 +142,12 @@ class HcbClient
 
   def id!(id)
     id.to_s.match?(PUBLIC_ID) ? id : raise(ArgumentError, "not an HCB id: #{id.inspect}")
+  end
+
+  ORG = /\A[a-z0-9][a-z0-9_-]{0,80}\z/i
+
+  def org!(slug)
+    slug.to_s.match?(ORG) ? slug.to_s : raise(ArgumentError, "not an HCB organization: #{slug.inspect}")
   end
 
   def cents!(n)

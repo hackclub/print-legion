@@ -8,9 +8,10 @@ module HcbConfig
   CLIENT_ID = ENV["HCB_CLIENT_ID"].presence
   CLIENT_SECRET = ENV["HCB_CLIENT_SECRET"].presence
   REDIRECT_URI = ENV["HCB_REDIRECT_URI"].presence # default: <site>/admin/hcb/callback
-  # Must be scopes the HCB OAuth app has (space separated). The Print Legion
-  # app has card_grants:write and transfers:write; grants only need the first.
-  SCOPES = (ENV["HCB_SCOPES"].presence || "card_grants:write").freeze
+  # Must be scopes the HCB OAuth app has (space separated): card grants for
+  # sending, cancelling and withdrawing; transfers for charging a YSWS's
+  # organization when a print is approved.
+  SCOPES = (ENV["HCB_SCOPES"].presence || "card_grants:write transfers:write").freeze
   ORG = ENV["HCB_ORG"].presence || "printing-legion"
   # Encrypted with the app's secret_key_base. Needs a persistent volume in production.
   TOKEN_PATH = Rails.root.join(ENV["HCB_TOKEN_PATH"].presence || "storage/hcb_token.enc")
