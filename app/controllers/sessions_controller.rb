@@ -32,7 +32,7 @@ class SessionsController < ApplicationController
       return render :no_slack, status: :forbidden
     end
     if (printer_id = PrinterAccount.record_id_for(identity))
-      sign_in!(printer_id, hca_id: identity.id)
+      sign_in!(printer_id, hca_id: identity.id, email: identity.email)
       redirect_to dashboard_path
     else
       reset_session
@@ -55,7 +55,7 @@ class SessionsController < ApplicationController
   def dev
     raise ActionController::RoutingError, "Not Found" unless Rails.env.development? && request.local?
     PrinterAccount.load(params[:id]) # must be a real printer record
-    sign_in!(params[:id])
+    sign_in!(params[:id], email: params[:email].presence) # ?email= to try admin pages
     redirect_to dashboard_path
   rescue ArgumentError, AirtableClient::Error
     raise ActionController::RoutingError, "Not Found"

@@ -1,0 +1,24 @@
+<% content_for :title, "admin · print legion" %>
+<% content_for :live, "dashboard" %>
+<% content_for :favicon, "guyblue.png" %>
+<% content_for :logo, "guyblue.png guyred.png guygreen.png" %>
+<%= render "dashboard/header", title: "admin", active: :admin %>
+
+<section class="dash-section">
+  <div class="dash-card admin-hcb">
+    <h2 class="dash-heading">HCB connection</h2>
+    <% if !@configured %>
+      <p class="admin-hcb-state is-off">not set up</p>
+      <p class="dash-hint">Add <code>HCB_CLIENT_ID</code> and <code>HCB_CLIENT_SECRET</code> to <code>.env</code> and restart the server.</p>
+    <% elsif @connected %>
+      <p class="admin-hcb-state is-on">connected<%= " since #{@connected_at.strftime("%-d %b %Y")}" if @connected_at %></p>
+      <p class="dash-hint">Grants are read, sent and cancelled as the connected HCB account. Connect again to switch accounts.</p>
+    <% else %>
+      <p class="admin-hcb-state is-off">not connected</p>
+      <p class="dash-hint">Sign in to HCB as printlegion@hackclub.com first, then connect.</p>
+    <% end %>
+    <% if @configured %>
+      <%= button_to (@connected ? "reconnect HCB" : "connect HCB"), admin_hcb_connect_path, method: :post, class: "cta cta-cyan dash-save", data: { turbo: false } %>
+    <% end %>
+  </div>
+</section>

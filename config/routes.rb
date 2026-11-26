@@ -21,6 +21,11 @@ Rails.application.routes.draw do
   patch "dashboard/profile", to: "dashboard#update_profile", as: :dashboard_profile
   patch "dashboard/email", to: "dashboard#update_email", as: :dashboard_email
 
+  # Admin: connect the HCB account that sends grants
+  get "admin/hcb", to: "admin/hcb#show", as: :admin_hcb
+  post "admin/hcb/connect", to: "admin/hcb#connect", as: :admin_hcb_connect
+  get "admin/hcb/callback", to: "admin/hcb#callback", as: :admin_hcb_callback
+
   namespace :api do
     get "live", to: "live#show"     # stats (+ optional recent prints)
     get "prints", to: "live#prints" # paginated print feed

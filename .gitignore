@@ -10,3 +10,7 @@
 
 # Rails secrets
 /config/master.key
+
+# Runtime data (HCB token, later the SQLite database)
+/storage/*
+!/storage/.keep

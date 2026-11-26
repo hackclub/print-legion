@@ -1867,6 +1867,35 @@ body[data-live="home"] .main {
     white-space: nowrap;
 }
 
+/* ---------- admin ---------- */
+
+.admin-hcb {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+.admin-hcb-state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-weight: 600;
+}
+.admin-hcb-state::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--red-100);
+}
+.admin-hcb-state.is-on::before {
+    background: var(--green-100);
+}
+.admin-hcb .dash-hint {
+    margin: 0 0 6px;
+}
+
 .notice-card {
     align-self: center;
     margin: auto 0;
