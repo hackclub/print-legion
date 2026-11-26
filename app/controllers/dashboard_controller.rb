@@ -3,7 +3,7 @@
 class DashboardController < ApplicationController
   before_action :require_printer!
   before_action { response.headers["Cache-Control"] = "no-store" }
-  rate_limit to: 10, within: 1.minute, only: %i[update_profile update_email request_shipping_grant],
+  rate_limit to: 10, within: 1.minute, only: %i[update_profile update_email request_shipping_grant cancel_grant],
              with: -> { redirect_to dashboard_path, alert: "Slow down a little, then try again." }
 
   rescue_from AirtableClient::Error, with: :airtable_down
@@ -35,6 +35,39 @@ class DashboardController < ApplicationController
       nil
     end
     @pending_request = ShippingGrantRequest.pending_for(@account) if @grants
+    @cards = live_cards(@grants) if @grants&.any?
+  end
+
+  # Cancels one of this printer's own grant cards on HCB, returning what's left
+  # on it. The grant must be linked to the signed-in printer in Airtable.
+  def cancel_grant
+    account = PrinterAccount.load(current_printer_id)
+    id = "cdg_#{params[:grant]}"
+    unless GrantLedger.for_account(account).any? { HcbClient.grant_id_from_url(_1[:url]) == id }
+      return redirect_to dashboard_grants_path, alert: "That isn't one of your grants."
+    end
+    lock = "grant-cancel-lock:#{id}"
+    unless Rails.cache.write(lock, true, unless_exist: true, expires_in: 30.seconds)
+      return redirect_to dashboard_grants_path, alert: "That grant is already being cancelled."
+    end
+    GrantCard.forget(id)
+    card = GrantCard.fetch(id)
+    unless card&.cancelable?
+      Rails.cache.delete(lock)
+      return redirect_to dashboard_grants_path, alert: card ? "That grant is already #{card.status.humanize(capitalize: false)}." : "Couldn't reach HCB. Try again in a minute."
+    end
+    HcbClient.instance.cancel_card_grant(id)
+    GrantCard.forget(id)
+    Rails.logger.info("Grant #{id} cancelled by printer #{account.id}")
+    redirect_to dashboard_grants_path, notice: "Grant cancelled. Anything left on it went back to Print Legion."
+  rescue HcbClient::NotConnected
+    Rails.cache.delete(lock) if lock
+    redirect_to dashboard_grants_path, alert: "Grant cards can't be changed right now. Ask in #printing-legion."
+  rescue HcbClient::Error => e
+    Rails.logger.warn("Cancel #{id}: #{e.message}")
+    Rails.cache.delete(lock) if lock
+    GrantCard.forget(id) if id
+    redirect_to dashboard_grants_path, alert: "HCB didn't cancel that grant. Try again in a minute."
   end
 
   # One click on the grants tab: a shipping grant request for this printer.
@@ -90,6 +123,15 @@ class DashboardController < ApplicationController
   end
 
   private
+
+  # url => GrantCard::Info, or nil when HCB isn't connected or answering (the
+  # tab then shows the Airtable details only).
+  def live_cards(grants)
+    GrantCard.for_urls(grants.filter_map { _1[:url] })
+  rescue HcbClient::Error => e
+    Rails.logger.warn("Grants: live card details unavailable: #{e.message}")
+    nil
+  end
 
   # Rank among active printers by prints shipped, ties broken by weight (the
   # same order as the public printers page).

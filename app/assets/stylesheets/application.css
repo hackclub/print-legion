@@ -1866,6 +1866,111 @@ body[data-live="home"] .main {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+.dash-grant {
+    position: relative;
+}
+.dash-grant.is-closed {
+    background: var(--light-100);
+}
+.dash-grant.is-closed .dash-grant-amount {
+    color: var(--light-400);
+}
+.dash-grant-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.grant-status {
+    flex: none;
+    padding: 2px 7px;
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 12px;
+    background: var(--light-300);
+}
+.grant-status.is-active {
+    background: var(--green-100);
+}
+.grant-status.is-frozen {
+    background: var(--cyan-100);
+}
+.grant-status.is-cancelled {
+    background: var(--red-100);
+    color: var(--light-100);
+}
+.grant-status.is-not-activated {
+    background: var(--yellow-100);
+}
+.grant-funds {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+}
+.grant-bar {
+    flex: none;
+    width: 120px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--light-300);
+    overflow: hidden;
+}
+.grant-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--orange-100);
+}
+.grant-left {
+    font-size: 12px;
+    font-weight: 600;
+}
+.dash-grant .dash-mono {
+    white-space: nowrap;
+}
+.dash-grant-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.pill-red {
+    background: var(--red-100);
+    color: var(--light-100);
+}
+.grant-cancel summary {
+    cursor: pointer;
+    list-style: none;
+}
+.grant-cancel summary::-webkit-details-marker {
+    display: none;
+}
+.grant-cancel[open] summary {
+    background: var(--dark-200);
+}
+.grant-cancel-panel {
+    position: absolute;
+    right: 12px;
+    top: calc(100% - 6px);
+    z-index: 5;
+    width: min(300px, calc(100% - 24px));
+    padding: 12px 14px;
+    background: var(--light-100);
+    border: 1px solid var(--dark-200);
+    border-radius: 7px;
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
+    font-size: 13px;
+}
+.grant-cancel-panel p {
+    margin: 0 0 10px;
+}
+.grant-cancel-form {
+    margin: 0;
+}
+.grant-live-off {
+    margin: 0 0 10px;
+}
 
 /* ---------- admin ---------- */
 
@@ -1979,9 +2084,16 @@ body[data-live="home"] .main {
     .dash-grant-amount {
         font-size: 30px;
     }
-    .dash-grant .pill {
+    .dash-grant-actions {
         grid-column: 2;
         justify-self: start;
+    }
+    .dash-grant-head {
+        flex-wrap: wrap;
+        row-gap: 3px;
+    }
+    .dash-grant-head .dash-grant-purpose {
+        white-space: normal;
     }
     .dash-grant.dash-grant-request {
         grid-template-columns: minmax(0, 1fr);

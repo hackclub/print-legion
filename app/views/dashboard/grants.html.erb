@@ -42,15 +42,56 @@
       </div>
     </div>
     <% end %>
+    <% if @cards.nil? && @grants.any? { _1[:url] } %>
+      <p class="dash-hint grant-live-off">Live card details (balance, status, expiry) aren't available right now.</p>
+    <% end %>
+    <%
+      money = ->(cents) { number_to_currency(cents / 100.0, precision: (cents % 100).zero? ? 0 : 2) }
+      status_label = { "active" => "active", "frozen" => "frozen", "cancelled" => "cancelled", "expired" => "expired", "not_activated" => "not activated" }
+    %>
     <ol class="dash-grants" id="dash-grants">
       <% @grants.each do |g| %>
-        <li class="dash-grant" data-purpose="<%= g[:purpose] %>">
-          <span class="dash-grant-amount"><%= g[:amount] ? number_to_currency(g[:amount], precision: (g[:amount] % 1).zero? ? 0 : 2) : "–" %></span>
+        <% card = @cards&.dig(g[:url]) if g[:url] %>
+        <li class="dash-grant<%= " is-closed" if card && %w[cancelled expired].include?(card.status) %>" data-purpose="<%= g[:purpose] %>">
+          <span class="dash-grant-amount"><%=
+            if card&.amount_cents then money.(card.amount_cents)
+            elsif g[:amount] then number_to_currency(g[:amount], precision: (g[:amount] % 1).zero? ? 0 : 2)
+            else "–" end %></span>
           <span class="dash-grant-info">
-            <span class="dash-grant-purpose"><%= g[:purpose] || "grant card" %></span>
-            <span class="dash-print-meta"><%= g[:issued] ? "issued #{g[:issued].strftime("%-d %b %Y")}" : "issue date unknown" %></span>
+            <span class="dash-grant-head">
+              <span class="dash-grant-purpose"><%= card&.purpose || g[:purpose] || "grant card" %></span>
+              <% if card %><span class="grant-status is-<%= card.status.dasherize %>"><%= status_label.fetch(card.status, card.status) %></span><% end %>
+            </span>
+            <span class="dash-print-meta">
+              <%= safe_join([
+                g[:issued] ? "issued #{g[:issued].strftime("%-d %b %Y")}" : "issue date unknown",
+                (card.expires_on && "#{card.expires_on.past? ? "expired" : "expires"} #{card.expires_on.strftime("%-d %b %Y")}" if card),
+                (card.last4 && tag.span("card •••• #{card.last4}", class: "dash-mono") if card)
+              ].compact, " · ") %>
+            </span>
+            <% if card&.balance_cents && card.amount_cents.to_i.positive? && !%w[cancelled expired].include?(card.status) %>
+              <span class="grant-funds">
+                <span class="grant-bar" role="progressbar" aria-label="funds left" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= card.percent_left %>">
+                  <span class="grant-bar-fill" style="width: <%= card.percent_left %>%"></span>
+                </span>
+                <span class="grant-left"><%= money.(card.balance_cents) %> left</span>
+              </span>
+            <% end %>
           </span>
-          <% if g[:url] %><a class="pill pill-cyan" href="<%= g[:url] %>" target="_blank" rel="noopener">view card</a><% end %>
+          <% if g[:url] %>
+            <span class="dash-grant-actions">
+              <a class="pill pill-cyan" href="<%= g[:url] %>" target="_blank" rel="noopener">view card</a>
+              <% if card&.cancelable? %>
+                <details class="grant-cancel">
+                  <summary class="pill pill-red">cancel</summary>
+                  <div class="grant-cancel-panel">
+                    <p>Cancel this grant? <%= card.balance_cents.to_i.positive? ? "The #{money.(card.balance_cents)} left on it goes back to Print Legion." : "" %> This can't be undone.</p>
+                    <%= button_to "yes, cancel it", dashboard_grant_cancel_path(grant: card.id.delete_prefix("cdg_")), method: :post, class: "cta cta-orange dash-save grant-cancel-button", form_class: "grant-cancel-form" %>
+                  </div>
+                </details>
+              <% end %>
+            </span>
+          <% end %>
         </li>
       <% end %>
       <%# Request a new card. Counts as a "Shipping Grant" for the purpose filter. %>
