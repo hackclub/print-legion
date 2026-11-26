@@ -3,6 +3,9 @@
 class PrintReview
   R = AirtableConfig::PRINTS
   PER_KG_CENTS = 50_00 # matches the Cost formula on prints: $50/kg + shipping
+  # The review queue only holds prints sent after 11 Aug 2026; older ones that
+  # were never approved still show under "all prints".
+  REVIEW_SINCE = Time.utc(2026, 8, 12)
   Invalid = Class.new(StandardError) # message is safe to show admins
 
   Print = Struct.new(:id, :created, :printer_id, :recipient, :ysws, :weight, :shipping, :country, :images, :proof,
@@ -12,6 +15,7 @@ class PrintReview
     def shipping_cents = (shipping.to_f * 100).round
     def cost_cents = print_cents + shipping_cents
     def status = approved ? (fulfilled ? "paid" : "approved") : "pending"
+    def reviewable? = !approved && created.present? && created >= REVIEW_SINCE
   end
 
   FIELDS = %i[created printer recipient program weight_grams shipping_cost sent_to_country print_image shipping_proof stl_file
@@ -22,13 +26,13 @@ class PrintReview
     # status: "pending" (not approved), "approved", or "all". ysws: a name or nil.
     def list(status: "pending", ysws: nil)
       parts = []
-      parts << "NOT({approved?})" if status == "pending"
+      parts << "NOT({approved?})" << "IS_AFTER({Created}, '#{(REVIEW_SINCE - 1).iso8601}')" if status == "pending"
       parts << "{approved?}" if status == "approved"
       parts << %({what program is this print for?}='#{ysws.gsub("'", "\\\\'")}') if ysws.present?
       formula = parts.empty? ? nil : (parts.size == 1 ? parts.first : "AND(#{parts.join(",")})")
       rows, = client.list(R[:table], fields: R.values_at(*FIELDS), formula:, all_pages: true)
       prints = rows.map { from(_1) }
-      prints = prints.reject(&:approved) if status == "pending"
+      prints = prints.select(&:reviewable?) if status == "pending"
       prints = prints.select(&:approved) if status == "approved"
       prints = prints.select { _1.ysws.to_s.casecmp?(ysws) } if ysws.present?
       status == "pending" ? prints.sort_by { _1.created || Time.at(0) } : prints.sort_by { _1.created || Time.at(0) }.reverse
