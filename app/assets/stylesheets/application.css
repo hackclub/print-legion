@@ -2363,6 +2363,25 @@ body[data-live="home"] .main {
     margin: 0;
     font-size: 13px;
 }
+.admin-card-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--light-100);
+    border: 1px solid var(--light-300);
+}
+.admin-card-box.is-warn {
+    border-color: var(--red-100);
+    background: color-mix(in srgb, var(--red-100) 6%, var(--light-100));
+}
+.admin-card-box p {
+    margin: 0;
+}
+.admin-card-box .grant-funds {
+    margin-top: 0;
+}
 .admin-print-edit {
     display: flex;
     flex-wrap: wrap;

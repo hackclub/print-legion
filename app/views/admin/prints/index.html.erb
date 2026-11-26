@@ -19,6 +19,13 @@
     <% @prints.each do |pr| %>
       <% printer = @printers[pr.printer_id]; person = @recipients[pr.recipient]; row = @ysws_rows[pr.ysws.to_s.downcase] %>
       <% hidden = { status: @status, filter_ysws: @ysws } %>
+      <% card = @cards&.dig(pr.recipient_grant) if pr.recipient_grant && !pr.approved %>
+      <% card_warnings = [] %>
+      <% if card %>
+        <% card_warnings << "This card is #{card.status}, so nothing can come off it. The organizers get pinged and #{pr.ysws || "the YSWS"} pays the full #{usd.(pr.cost_cents)}." unless card.usable? %>
+        <% card_warnings << "Only #{usd.(card.balance_cents.to_i)} left of the #{usd.(pr.cost_cents)} cost. Approving takes the #{usd.(card.balance_cents.to_i)}, pings the organizers, and #{pr.ysws || "the YSWS"} pays the full cost." if card.usable? && !card.covers?(pr.cost_cents) %>
+        <% card_warnings << "Issued by #{card.org_name || card.org_slug}, not #{pr.ysws} (#{row.hcb_org}). Approving will be refused." if row&.hcb_org && card.org_slug && !card.from?(row.hcb_org) %>
+      <% end %>
       <li class="dash-card admin-print" id="print-<%= pr.id %>">
         <div class="admin-print-media">
           <% if (img = pr.images.first) %>
@@ -34,6 +41,7 @@
             <b class="admin-name"><%= pr.ysws || "no YSWS" %></b>
             <span class="grant-status <%= { "pending" => "is-not-activated", "approved" => "is-frozen", "paid" => "is-active" }[pr.status] %>"><%= pr.status %></span>
             <% if pr.duplicate %><span class="grant-status is-cancelled">marked duplicate</span><% end %>
+            <% if card_warnings.any? %><span class="grant-status is-cancelled">card <%= card.usable? ? (card.covers?(pr.cost_cents) ? "issue" : "short") : card.status %></span><% end %>
             <% if !pr.approved && !row %><span class="admin-warn">not on the YSWS tab</span>
             <% elsif !pr.approved && !row.hcb_org %><span class="admin-warn">YSWS has no HCB organization</span><% end %>
             <span class="dash-print-meta"><%= pr.created ? "sent #{time_ago_in_words(pr.created)} ago (#{pr.created.strftime("%-d %b %Y")})" : "" %></span>
@@ -48,6 +56,29 @@
             <div><dt>tracking</dt><dd class="admin-wrap"><%= pr.tracking || "none" %></dd></div>
             <div><dt>cost</dt><dd><b><%= usd.(pr.cost_cents) %></b> <span class="dash-print-meta">= <%= number_with_delimiter(pr.weight.to_f.round(1).to_s.delete_suffix(".0")) %> g × $50/kg (<%= usd.(pr.print_cents) %>) + <%= usd.(pr.shipping_cents) %> shipping</span></dd></div>
           </dl>
+
+          <% if pr.recipient_grant && !pr.approved %>
+            <div class="admin-card-box<%= " is-warn" if card_warnings.any? %>">
+              <span class="control-label">recipient's card</span>
+              <% if @cards.nil? %>
+                <p class="dash-print-meta">Couldn't load it from HCB. Is HCB connected?</p>
+              <% elsif card.nil? %>
+                <p class="admin-warn">HCB couldn't find this card, or the connected account can't see it. Approving will fail.</p>
+              <% else %>
+                <div class="admin-who">
+                  <b><%= usd.(card.amount_cents.to_i) %></b> grant
+                  <span class="grant-status is-<%= { "active" => "active", "expired" => "expired", "canceled" => "cancelled" }.fetch(card.status, "expired") %>"><%= card.status == "canceled" ? "cancelled" : card.status %></span>
+                  <span class="dash-print-meta">from <%= card.org_name || card.org_slug || "unknown" %><% if card.expires_on %> · <%= card.expires_on.past? ? "expired" : "expires" %> <%= card.expires_on.strftime("%-d %b %Y") %><%= " (in #{(card.expires_on - Date.current).to_i} days)" if card.usable? && card.expires_on.between?(Date.current, Date.current + 14) %><% end %></span>
+                </div>
+                <span class="grant-funds">
+                  <span class="grant-bar" role="progressbar" aria-label="funds left on the recipient's card" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= card.percent_left %>"><span class="grant-bar-fill" style="width: <%= card.percent_left %>%"></span></span>
+                  <span class="grant-left"><%= usd.(card.balance_cents.to_i) %> left</span>
+                  <span class="dash-print-meta"><%= card.covers?(pr.cost_cents) ? "covers the #{usd.(pr.cost_cents)} cost" : "" %></span>
+                </span>
+                <% card_warnings.each do |w| %><p class="admin-warn"><%= w %></p><% end %>
+              <% end %>
+            </div>
+          <% end %>
 
           <p class="admin-links">
             <% [["recipient's card", pr.recipient_grant], ["shipping card", pr.shipping_grant], ["Slack post", pr.message_url], ["GitHub", pr.github_url], ["big files", pr.files_location]].each do |label, url| %>

@@ -12,6 +12,12 @@ module Admin
       @recipients = SlackDirectory.people(@prints.filter_map(&:recipient))
       @ysws_rows = YswsDirectory.all.index_by { _1.name.downcase }
       @every_ysws = YswsDirectory.every_name
+      @cards = begin
+        RecipientCard.for_urls(@prints.reject(&:approved).map(&:recipient_grant))
+      rescue HcbClient::Error => e
+        Rails.logger.warn("Prints: recipient cards unavailable: #{e.message}")
+        nil
+      end
     end
 
     def update

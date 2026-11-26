@@ -81,6 +81,7 @@ class PrintCharger
         st["airtable"] = true
       end
       event.update!(result: "ok", details: d.except("error").to_json)
+      RecipientCard.forget(d["grant_id"])
       event
     rescue HcbClient::Error => e
       raise Failed, e.message if e.message.start_with?("The recipient") # from nothing_done!
