@@ -36,6 +36,8 @@ Rails.application.routes.draw do
     post "prints/:id/approve", to: "prints#approve", as: :approve_print, constraints: { id: rec }
     post "prints/:id/paid", to: "prints#mark_paid", as: :mark_print_paid, constraints: { id: rec }
     resources :ysws, only: %i[index create update], constraints: { id: rec }
+    post "ysws/:id/organizers/:slack_id/ping", to: "ysws#ping", as: :ysws_ping,
+                                                constraints: { id: rec, slack_id: /[UW][A-Z0-9]{6,20}/ }
     get "prizes", to: "prizes#index"
     post "prizes/:printer/:prize/send", to: "prizes#send_prize", as: :send_prize,
                                         constraints: { printer: rec, prize: /#{PrizeLadder::PRIZES.keys.join("|")}/ }

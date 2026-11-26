@@ -40,6 +40,19 @@ module Admin
       redirect_to admin_ysws_index_path(anchor: "ysws-#{params[:id]}"), alert: e.message
     end
 
+    # Turns Slack pings on or off for one organizer.
+    def ping
+      muted = params[:muted] == "1"
+      row = YswsDirectory.set_muted!(params[:id], params[:slack_id], muted)
+      name = SlackDirectory.people([params[:slack_id]])[params[:slack_id]]&.name || params[:slack_id]
+      who = name == params[:slack_id] ? name : "#{name} (#{params[:slack_id]})"
+      Event.admin("ysws_updated", actor: admin_email, result: "ok", summary: "#{row.name}: #{muted ? "stopped pinging" : "pinging"} #{who}")
+      redirect_to admin_ysws_index_path(show: params[:show].presence, anchor: "ysws-#{row.id}"),
+                  notice: muted ? "#{name} won't be pinged about #{row.name} any more." : "#{name} will be pinged about #{row.name} again."
+    rescue YswsDirectory::Invalid => e
+      redirect_to admin_ysws_index_path(anchor: "ysws-#{params[:id]}"), alert: e.message
+    end
+
     private
 
     # The slug, checked against HCB when it's connected (a typo would make

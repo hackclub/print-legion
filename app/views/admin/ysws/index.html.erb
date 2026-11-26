@@ -5,7 +5,7 @@
 <%= render "admin/shared/header", section: :ysws %>
 
 <section class="dash-section">
-  <p class="dash-hint">Active YSWS are on the sent-print form. Approving a print charges its YSWS's HCB organization, so each needs one (and Print Legion's HCB account must be a manager there). Organizers are pinged in Slack when a recipient's card can't cover a print.</p>
+  <p class="dash-hint">Organizers are one Slack ID per line. Click an organizer's "pinged" button (or add "(muted)" after their ID) to stop pinging them. Active YSWS are on the sent-print form. Approving a print charges its YSWS's HCB organization, so each needs one (and Print Legion's HCB account must be a manager there). Organizers are pinged in Slack when a recipient's card can't cover a print.</p>
   <div class="admin-search">
     <% { "all" => "all", "active" => "active", "inactive" => "inactive" }.each do |key, label| %>
       <% n = key == "all" ? @all_rows.size : @all_rows.count { key == "active" ? _1.active : !_1.active } %>
@@ -26,11 +26,16 @@
           <% if c[:pending].positive? %><a class="pill pill-orange" href="<%= admin_prints_path(ysws: y.name) %>"><%= c[:pending] %> to review</a><% end %>
         </div>
         <% if y.organizers.any? %>
-          <p class="admin-chips">
-            <% y.organizers.each do |id| %><% person = @people[id] %>
-              <span class="admin-chip"><% if person&.avatar %><img class="admin-avatar" src="<%= person.avatar %>" alt=""><% end %><%= person&.name || "?" %> <span class="dash-mono"><%= id %></span></span>
+          <div class="admin-chips">
+            <% y.organizers.each do |id| %><% person = @people[id]; muted = y.muted.include?(id) %>
+              <div class="admin-chip<%= " is-muted" if muted %>"><% if person&.avatar %><img class="admin-avatar" src="<%= person.avatar %>" alt=""><% end %><%= person&.name || "?" %> <span class="dash-mono"><%= id %></span>
+                <%= button_to (muted ? "muted" : "pinged"), admin_ysws_ping_path(id: y.id, slack_id: id), method: :post, params: { muted: muted ? "0" : "1", show: (@show unless @show == "all") }.compact,
+                              class: "admin-ping #{muted ? "is-muted" : "is-on"}", form_class: "admin-inline-form",
+                              title: muted ? "Not pinged when a card can't cover a print. Click to ping again." : "Pinged when a card can't cover a print. Click to stop.",
+                              aria: { pressed: !muted, label: "ping #{person&.name || id}" } %>
+              </div>
             <% end %>
-          </p>
+          </div>
         <% end %>
         <%= form_with url: admin_ysws_path(y.id), method: :patch, class: "admin-ysws-form" do |f| %>
           <label class="dash-toggle admin-ysws-active">
@@ -42,7 +47,7 @@
           <label class="dash-field"><span class="control-label">HCB organization</span>
             <%= text_field_tag :hcb_org, y.hcb_org, placeholder: "slug, e.g. blueprint", class: "dash-input", autocomplete: "off", spellcheck: false, id: "org-#{y.id}" %></label>
           <label class="dash-field"><span class="control-label">organizers (Slack IDs)</span>
-            <%= text_area_tag :organizers, y.organizers.join("\n"), rows: [y.organizers.size, 1].max, placeholder: "U01234ABCD", class: "dash-input dash-textarea admin-mono", id: "org-ids-#{y.id}" %></label>
+            <%= text_area_tag :organizers, y.organizer_lines, rows: [y.organizers.size, 1].max, placeholder: "U01234ABCD", class: "dash-input dash-textarea admin-mono", id: "org-ids-#{y.id}" %></label>
           <label class="dash-field"><span class="control-label">notes</span>
             <%= text_area_tag :notes, y.notes, rows: 1, class: "dash-input dash-textarea", id: "notes-#{y.id}" %></label>
           <%= submit_tag "save", class: "cta cta-cyan dash-save", name: nil %>

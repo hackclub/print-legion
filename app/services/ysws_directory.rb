@@ -7,7 +7,13 @@ class YswsDirectory
   SLACK_ID = /\A[UW][A-Z0-9]{6,20}\z/
   Invalid = Class.new(StandardError) # message is safe to show admins
 
-  Ysws = Struct.new(:id, :name, :active, :hcb_org, :organizers, :notes, keyword_init: true)
+  # organizers: every organizer's Slack ID; muted: the ones who opted out of
+  # pings. In Airtable each organizer is one line, "U0123ABCD" or
+  # "U0123ABCD (muted)".
+  Ysws = Struct.new(:id, :name, :active, :hcb_org, :organizers, :muted, :notes, keyword_init: true) do
+    def pinged = organizers - muted
+    def organizer_lines = YswsDirectory.organizer_lines(organizers.map { [_1, muted.include?(_1)] })
+  end
 
   class << self
     # Every YSWS row, by name.
@@ -44,7 +50,7 @@ class YswsDirectory
       name = clean_name(name)
       raise Invalid, "#{name} already exists." if find_by_name(name)
       fields = { Y[:name] => name, Y[:active] => !!active, Y[:hcb_org] => clean_org(hcb_org),
-                 Y[:organizers] => clean_organizers(organizers).join("\n"), Y[:notes] => notes.to_s.strip.first(2000) }
+                 Y[:organizers] => organizer_lines(clean_organizers(organizers)), Y[:notes] => notes.to_s.strip.first(2000) }
       rec = client.create(Y[:table], fields)
       forget!
       from(rec)
@@ -58,8 +64,8 @@ class YswsDirectory
       if attrs.key?(:hcb_org) && (org = clean_org(attrs[:hcb_org])) != current.hcb_org.to_s
         fields[Y[:hcb_org]] = org
       end
-      if attrs.key?(:organizers) && (ids = clean_organizers(attrs[:organizers])) != current.organizers
-        fields[Y[:organizers]] = ids.join("\n")
+      if attrs.key?(:organizers) && (lines = organizer_lines(clean_organizers(attrs[:organizers]))) != current.organizer_lines
+        fields[Y[:organizers]] = lines
       end
       if attrs.key?(:notes) && (notes = attrs[:notes].to_s.strip.first(2000)) != current.notes.to_s
         fields[Y[:notes]] = notes
@@ -69,6 +75,18 @@ class YswsDirectory
       forget!
       { Y[:active] => "active", Y[:hcb_org] => "HCB organization", Y[:organizers] => "organizers", Y[:notes] => "notes" }.values_at(*fields.keys)
     end
+
+    # Turns pings on or off for one organizer of a YSWS.
+    def set_muted!(id, slack_id, muted)
+      current = find!(id)
+      raise Invalid, "#{slack_id} isn't an organizer of #{current.name}." unless current.organizers.include?(slack_id)
+      entries = current.organizers.map { [_1, _1 == slack_id ? muted : current.muted.include?(_1)] }
+      client.update(Y[:table], id, { Y[:organizers] => organizer_lines(entries) })
+      forget!
+      current
+    end
+
+    def organizer_lines(entries) = entries.map { |sid, muted| muted ? "#{sid} (muted)" : sid }.join("\n")
 
     # The row for this name, making an inactive one if there isn't one.
     def ensure!(name) = find_by_name(name) || create!(name:)
@@ -94,13 +112,21 @@ class YswsDirectory
       org
     end
 
-    # Slack IDs from "U123, <@U456>\nU789" (anything else is an error).
+    # [[slack_id, muted], …] from "U123, <@U456> (muted)\nU789". One organizer
+    # per line or comma; "muted" (or "no ping") after an ID turns pings off.
+    # Anything that isn't a Slack ID is an error.
     def clean_organizers(raw)
-      tokens = raw.to_s.split(/[\s,]+/).map { _1.delete_prefix("<@").delete_suffix(">").delete_prefix("@").upcase }.reject(&:empty?)
-      bad = tokens.reject { _1.match?(SLACK_ID) }
-      raise Invalid, "#{bad.first(3).join(", ")} #{bad.size == 1 ? "isn't a Slack ID" : "aren't Slack IDs"} (they start with U)." if bad.any?
-      tokens.uniq.first(20)
+      entries = raw.to_s.split(/[\n,;]+/).map(&:strip).reject(&:empty?).map do |entry|
+        id = entry[/<?@?([UW][A-Z0-9]{6,20})>?/i, 1]&.upcase
+        rest = id ? entry.sub(/<?@?#{id}>?/i, "").strip : entry
+        raise Invalid, "#{entry.first(40)} isn't a Slack ID (they start with U)." unless id&.match?(SLACK_ID)
+        raise Invalid, "Couldn't read \"#{entry.first(40)}\". Put one Slack ID per line, with \"(muted)\" after it to stop pings." unless rest.empty? || rest.match?(MUTED)
+        [id, rest.match?(MUTED)]
+      end
+      entries.uniq(&:first).first(20)
     end
+
+    MUTED = /\A\(?\s*(muted?|no[\s-]?pings?)\s*\)?\z/i
 
     private
 
@@ -108,8 +134,13 @@ class YswsDirectory
 
     def from(rec)
       f = rec["fields"]
+      # Read leniently: lines someone typed oddly in Airtable are skipped, not fatal.
+      entries = f[Y[:organizers]].to_s.split(/[\n,;]+/).filter_map do |line|
+        id = line[/[UW][A-Z0-9]{6,20}/i]&.upcase
+        id && [id, line.match?(/mute|no[\s-]?ping/i)]
+      end.uniq(&:first)
       Ysws.new(id: rec["id"], name: f[Y[:name]].to_s.strip, active: !!f[Y[:active]], hcb_org: f[Y[:hcb_org]].to_s.strip.presence,
-               organizers: f[Y[:organizers]].to_s.split(/[\s,]+/).map(&:strip).grep(SLACK_ID).uniq, notes: f[Y[:notes]].to_s.strip.presence)
+               organizers: entries.map(&:first), muted: entries.select(&:last).map(&:first), notes: f[Y[:notes]].to_s.strip.presence)
     end
   end
 end
