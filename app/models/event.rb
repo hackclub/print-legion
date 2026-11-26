@@ -16,14 +16,19 @@ class Event < ApplicationRecord
     "prize_sent" => "prize sent",
     "prize_marked" => "prize marked given",
     "grant_topped_up" => "grant topped up",
-    "hcb_connected" => "HCB connected"
+    "hcb_connected" => "HCB connected",
+    "print_approved" => "print approved",
+    "print_marked_paid" => "print marked paid",
+    "print_edited" => "print edited",
+    "ysws_created" => "YSWS added",
+    "ysws_updated" => "YSWS changed"
   }.freeze
 
   validates :category, inclusion: { in: CATEGORIES }
   validates :action, inclusion: { in: ACTIONS.keys }
 
   scope :newest, -> { order(created_at: :desc, id: :desc) }
-  scope :needs_retry, -> { where(result: "airtable_failed") }
+  scope :needs_retry, -> { where(result: %w[airtable_failed hcb_failed]) }
 
   def details_hash = (JSON.parse(details.to_s) rescue {})
 

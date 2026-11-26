@@ -30,19 +30,23 @@ class SentPrint
   attr_reader :values, :errors
 
   # Options a printer can pick from, read live from Airtable (10 min cache).
-  # YSWS are the ones listed under allowed_ysws in "[Config] Website Data" that
-  # also exist as options on the prints table (others can't be saved).
+  # YSWS are the active rows in the YSWS table (managed on the admin YSWS tab).
+  # Until that table has rows, the allowed_ysws row in "[Config] Website Data"
+  # is used, limited to options that exist on the prints table.
   def self.choices
     Rails.cache.fetch("schema:prints:choices:v2", expires_in: 10.minutes) do
       client = AirtableClient.instance
       fields = client.table_schema(R[:table])["fields"]
       pick = ->(id) { Array(fields.find { _1["id"] == id }&.dig("options", "choices")).map { _1["name"] }.compact }
       programs = pick.(R[:program])
-      allowed = allowed_ysws(client)
-      if (unknown = allowed - programs).any?
-        Rails.logger.warn("allowed_ysws lists YSWS with no matching option on prints: #{unknown.join(", ")}")
+      active = begin
+        YswsDirectory.active_names
+      rescue AirtableClient::Error => e
+        Rails.logger.warn("YSWS table unavailable, using allowed_ysws: #{e.message}")
+        []
       end
-      { countries: pick.(R[:sent_to_country]), programs: allowed & programs }
+      programs = active.any? ? active : allowed_ysws(client) & programs
+      { countries: pick.(R[:sent_to_country]), programs: }
     end
   end
 
@@ -121,7 +125,7 @@ class SentPrint
       R[:anything_else] => v[:anything_else].presence,
       R[:files_location] => v[:files_location].presence
     }.compact
-    record = client.create(R[:table], fields)
+    record = client.create(R[:table], fields, typecast: true) # adds a new YSWS's option on first use
     begin
       jobs = { R[:shipping_proof] => [:proof, PROOF_TYPES], R[:print_image] => [:images, IMAGE_TYPES],
                R[:stl_file] => [:stls, MODEL_TYPES] }.flat_map do |field, (kind, types)|

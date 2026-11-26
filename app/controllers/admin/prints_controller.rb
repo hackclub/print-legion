@@ -1,0 +1,60 @@
+# Reviewing prints: check the details, fix the YSWS, weight or shipping, then
+# approve (charges the YSWS: see PrintCharger) or mark approved and paid.
+module Admin
+  class PrintsController < BaseController
+    STATUSES = %w[pending approved all].freeze
+
+    def index
+      @status = STATUSES.include?(params[:status]) ? params[:status] : "pending"
+      @ysws = params[:ysws].to_s.strip.first(60).presence
+      @prints = PrintReview.list(status: @status, ysws: @ysws).first(200)
+      @printers = AdminDirectory.printers
+      @recipients = SlackDirectory.people(@prints.filter_map(&:recipient))
+      @ysws_rows = YswsDirectory.all.index_by { _1.name.downcase }
+      @every_ysws = YswsDirectory.every_name
+    end
+
+    def update
+      changes = PrintReview.edit!(params[:id], ysws: params[:ysws], weight: params[:weight], shipping: params[:shipping])
+      if changes.empty?
+        back(notice: "Nothing to change.")
+      else
+        printer = AdminDirectory.printers[PrintReview.find(params[:id]).printer_id] rescue nil
+        summary = changes.map { |k, (from, to)| "#{k} #{from.inspect.delete('"')} → #{to.inspect.delete('"')}" }.join(", ")
+        Event.admin("print_edited", actor: admin_email, printer_id: printer&.id, printer_name: printer&.name, slack_id: printer&.slack_id,
+                                    result: "ok", summary:, details: { "print_id" => params[:id] })
+        new_ysws = changes[:ysws] && YswsDirectory.find_by_name(changes[:ysws].last)
+        note = new_ysws && !new_ysws.hcb_org ? " #{new_ysws.name} needs an HCB organization on the YSWS tab before it can be approved." : ""
+        back(notice: "Saved: #{summary}.#{note}")
+      end
+    rescue PrintReview::Invalid, YswsDirectory::Invalid => e
+      back(alert: e.message)
+    end
+
+    def approve
+      event = PrintCharger.approve!(admin: admin_email, print_id: params[:id])
+      st = event.details_hash["state"]
+      cost = helpers.number_to_currency(event.amount_cents / 100.0)
+      message = "Approved. Charged #{cost} to #{event.details_hash["ysws"]}"
+      message += st["withdrawn"].to_i < event.amount_cents ?
+        ": the card only covered #{helpers.number_to_currency(st["withdrawn"].to_i / 100.0)}, #{st["notified"] == "sent" ? "so the organizers were pinged in Slack" : "and the Slack ping failed (#{st["notified"]})"}." :
+        ", taken from the recipient's card."
+      back(notice: message)
+    rescue PrintCharger::Failed => e
+      back(alert: e.message)
+    end
+
+    def mark_paid
+      PrintCharger.mark_paid!(admin: admin_email, print_id: params[:id])
+      back(notice: "Marked approved and paid. No money moved.")
+    rescue PrintCharger::Failed => e
+      back(alert: e.message)
+    end
+
+    private
+
+    def back(**flash)
+      redirect_to admin_prints_path(status: params[:status].presence, ysws: params[:filter_ysws].presence, anchor: params[:id] && "print-#{params[:id]}"), **flash
+    end
+  end
+end

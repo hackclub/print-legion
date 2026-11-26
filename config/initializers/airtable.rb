@@ -54,6 +54,9 @@ module AirtableConfig
     stl_file: "fldyiozjritIyNqOY",
     anything_else: "fld4ab8rGqcJ9UIo0",
     files_location: "fldCwdYmh4gQ7IsXp", # "(ALT) Location of files", for files over 5 MB
+    # Print review (admin prints tab)
+    notes: "fldKG6ehvAOsPiDxQ",
+    fulfilled: "flddEbnXRJHdoZLD0", # paid: the YSWS has been charged (or paid another way)
     # Checkbox that hides a print from the site. Formulas need the name, not the ID.
     exclude_name: ENV["AIRTABLE_PRINT_EXCLUDE_FIELD"].presence || "Exclude on website"
   }.freeze
@@ -79,6 +82,17 @@ module AirtableConfig
     notes: "fldJ8bUgor94JLttL",
     sent: "fldOQte7b6s5dnlja",
     created: "fldFVdy60x0LJcTck"
+  }.freeze
+
+  # "YSWS": one row per YSWS. Name matches the option on prints; Active puts it
+  # on the sent-print form; approved prints are charged to HCB Organization.
+  YSWS = {
+    table: "tblvTJTz5lEPkgU68",
+    name: "fldRDL1QNyqB9GgLt",
+    active: "fldK2ibOYatZzbmCu",
+    hcb_org: "fldHXutchn2OyeANM", # organization slug
+    organizers: "fldZGBQeRcUMx44im", # Slack IDs, one per line
+    notes: "fldRMlZK3Wqj7P6RS"
   }.freeze
 
   # "Grants Issued": one row per HCB grant card, linked to its printer.

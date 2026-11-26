@@ -1,0 +1,84 @@
+<% content_for :title, "admin · YSWS · print legion" %>
+<% content_for :live, "dashboard" %>
+<% content_for :favicon, "guyblue.png" %>
+<% content_for :logo, "guyblue.png guyred.png guygreen.png" %>
+<%= render "admin/shared/header", section: :ysws %>
+
+<section class="dash-section">
+  <p class="dash-hint">Active YSWS are on the sent-print form. Approving a print charges its YSWS's HCB organization, so each needs one (and Print Legion's HCB account must be a manager there). Organizers are pinged in Slack when a recipient's card can't cover a print.</p>
+  <h2 class="admin-heading">YSWS <span class="admin-count"><%= @rows.size %></span></h2>
+  <% if @rows.empty? %><p class="dash-empty">No YSWS yet. Add one below.</p><% end %>
+  <ol class="admin-list">
+    <% @rows.each do |y| %>
+      <% c = @counts[y.name.downcase] || { total: 0, pending: 0 } %>
+      <li class="dash-card admin-ysws<%= " is-inactive" unless y.active %>" id="ysws-<%= y.id %>">
+        <div class="admin-who">
+          <b class="admin-name"><%= y.name %></b>
+          <span class="grant-status <%= y.active ? "is-active" : "is-expired" %>"><%= y.active ? "active" : "inactive" %></span>
+          <% unless y.hcb_org %><span class="admin-warn">no HCB organization</span><% end %>
+          <a class="u dash-print-meta" href="<%= admin_prints_path(ysws: y.name, status: "all") %>"><%= c[:total] %> <%= "print".pluralize(c[:total]) %></a>
+          <% if c[:pending].positive? %><a class="pill pill-orange" href="<%= admin_prints_path(ysws: y.name) %>"><%= c[:pending] %> to review</a><% end %>
+        </div>
+        <% if y.organizers.any? %>
+          <p class="admin-chips">
+            <% y.organizers.each do |id| %><% person = @people[id] %>
+              <span class="admin-chip"><% if person&.avatar %><img class="admin-avatar" src="<%= person.avatar %>" alt=""><% end %><%= person&.name || "?" %> <span class="dash-mono"><%= id %></span></span>
+            <% end %>
+          </p>
+        <% end %>
+        <%= form_with url: admin_ysws_path(y.id), method: :patch, class: "admin-ysws-form" do |f| %>
+          <label class="dash-toggle admin-ysws-active">
+            <%= hidden_field_tag :active, "0", id: nil %>
+            <%= check_box_tag :active, "1", y.active, class: "dash-toggle-input", role: "switch", id: "active-#{y.id}" %>
+            <span class="dash-toggle-track" aria-hidden="true"></span>
+            <span class="dash-toggle-text"><b>active</b></span>
+          </label>
+          <label class="dash-field"><span class="control-label">HCB organization</span>
+            <%= text_field_tag :hcb_org, y.hcb_org, placeholder: "slug, e.g. blueprint", class: "dash-input", autocomplete: "off", spellcheck: false, id: "org-#{y.id}" %></label>
+          <label class="dash-field"><span class="control-label">organizers (Slack IDs)</span>
+            <%= text_area_tag :organizers, y.organizers.join("\n"), rows: [y.organizers.size, 1].max, placeholder: "U01234ABCD", class: "dash-input dash-textarea admin-mono", id: "org-ids-#{y.id}" %></label>
+          <label class="dash-field"><span class="control-label">notes</span>
+            <%= text_area_tag :notes, y.notes, rows: 1, class: "dash-input dash-textarea", id: "notes-#{y.id}" %></label>
+          <%= submit_tag "save", class: "cta cta-cyan dash-save", name: nil %>
+        <% end %>
+      </li>
+    <% end %>
+  </ol>
+</section>
+
+<% if @missing.any? %>
+  <section class="dash-section">
+    <h2 class="admin-heading">on prints but not set up <span class="admin-count"><%= @missing.size %></span></h2>
+    <p class="dash-hint">These are options on the prints table with no row here yet. Add one to give it an HCB organization and organizers.</p>
+    <ul class="admin-chips">
+      <% @missing.each do |name| %>
+        <% c = @counts[name.downcase] || { total: 0, pending: 0 } %>
+        <li class="admin-chip">
+          <%= name %> <span class="dash-print-meta"><%= c[:total] %> <%= "print".pluralize(c[:total]) %><%= ", #{c[:pending]} to review" if c[:pending].positive? %></span>
+          <%= button_to "add", admin_ysws_index_path, method: :post, params: { name: }, class: "pill pill-cyan admin-chip-button", form_class: "admin-inline-form" %>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+<% end %>
+
+<section class="dash-section" id="new">
+  <h2 class="admin-heading">add a YSWS</h2>
+  <%= form_with url: admin_ysws_index_path, method: :post, class: "dash-card admin-ysws-form" do |f| %>
+    <label class="dash-field"><span class="control-label">name</span>
+      <%= text_field_tag :name, nil, required: true, maxlength: YswsDirectory::NAME_MAX, class: "dash-input", autocomplete: "off" %></label>
+    <label class="dash-toggle admin-ysws-active">
+      <%= hidden_field_tag :active, "0", id: nil %>
+      <%= check_box_tag :active, "1", false, class: "dash-toggle-input", role: "switch", id: "active-new" %>
+      <span class="dash-toggle-track" aria-hidden="true"></span>
+      <span class="dash-toggle-text"><b>active</b></span>
+    </label>
+    <label class="dash-field"><span class="control-label">HCB organization</span>
+      <%= text_field_tag :hcb_org, nil, placeholder: "slug, e.g. blueprint", class: "dash-input", autocomplete: "off", spellcheck: false %></label>
+    <label class="dash-field"><span class="control-label">organizers (Slack IDs)</span>
+      <%= text_area_tag :organizers, nil, rows: 2, placeholder: "U01234ABCD", class: "dash-input dash-textarea admin-mono" %></label>
+    <label class="dash-field"><span class="control-label">notes</span>
+      <%= text_area_tag :notes, nil, rows: 2, class: "dash-input dash-textarea" %></label>
+    <%= submit_tag "add YSWS", class: "cta cta-orange dash-save", name: nil %>
+  <% end %>
+</section>

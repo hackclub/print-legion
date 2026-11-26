@@ -14,3 +14,6 @@
 # ActiveSupport::Inflector.inflections(:en) do |inflect|
 #   inflect.acronym "RESTful"
 # end
+
+# "YSWS" is the same singular and plural (routes: admin_ysws_index_path, admin_ysws_path).
+ActiveSupport::Inflector.inflections(:en) { _1.uncountable "ysws" }

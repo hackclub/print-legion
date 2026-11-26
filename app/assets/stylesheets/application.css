@@ -2284,6 +2284,173 @@ body[data-live="home"] .main {
     border: 0;
     cursor: pointer;
 }
+.admin-print {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 18px;
+    padding: 16px 18px;
+    scroll-margin-top: 24px;
+}
+.admin-print-media {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.admin-print-media img {
+    display: block;
+    width: 150px;
+    height: 150px;
+    object-fit: cover;
+    border-radius: 6px;
+    background: var(--light-300);
+}
+.admin-print-noimage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 150px;
+    height: 150px;
+    border-radius: 6px;
+    background: var(--light-100);
+    border: 1px dashed var(--light-400);
+    color: var(--dark-100);
+    font-size: 12px;
+}
+.admin-print-main {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+.admin-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 18px;
+    margin: 0;
+}
+.admin-facts div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.admin-facts dt {
+    font-size: 10px;
+    font-weight: 700;
+}
+.admin-facts dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin: 0;
+    font-size: 14px;
+}
+.admin-wrap {
+    overflow-wrap: anywhere;
+}
+.admin-avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+.admin-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin: 0;
+    font-size: 13px;
+}
+.admin-print-edit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--light-300);
+}
+.admin-print-edit .dash-field:first-of-type {
+    flex: 1 1 180px;
+}
+.admin-print-edit + .dash-hint {
+    margin: 0;
+}
+.admin-print-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+.admin-print .grant-cancel-panel {
+    width: 300px;
+}
+.admin-ysws {
+    gap: 10px;
+    padding: 16px 18px;
+    scroll-margin-top: 24px;
+}
+.admin-ysws.is-inactive {
+    background: var(--light-100);
+}
+.admin-ysws-form {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+}
+.dash-card.admin-ysws-form {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 520px;
+}
+.admin-ysws-form .admin-ysws-active {
+    align-self: start;
+    margin-top: 22px;
+}
+.admin-ysws-form .dash-textarea {
+    min-height: 40px;
+    resize: vertical;
+}
+.admin-ysws-form .dash-save {
+    justify-self: start;
+    align-self: start;
+    margin-top: 17px;
+}
+.dash-card.admin-ysws-form .admin-ysws-active,
+.dash-card.admin-ysws-form .dash-save {
+    margin-top: 0;
+}
+.admin-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+}
+.admin-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.admin-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: var(--light-100);
+    border: 1px solid var(--light-300);
+    font-size: 13px;
+}
+.admin-inline-form {
+    display: inline;
+    margin: 0;
+}
+.admin-chip-button {
+    border: 0;
+    cursor: pointer;
+}
 .admin-pager {
     display: flex;
     align-items: center;
@@ -2389,6 +2556,21 @@ body[data-live="home"] .main {
     }
     .admin-prizes {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .admin-print {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .admin-print-actions {
+        align-items: flex-start;
+    }
+    .admin-print .grant-cancel-panel {
+        position: static;
+        width: auto;
+        margin-top: 8px;
+    }
+    .admin-facts,
+    .admin-ysws-form {
+        grid-template-columns: minmax(0, 1fr);
     }
     .dash-grant.dash-grant-request {
         grid-template-columns: minmax(0, 1fr);

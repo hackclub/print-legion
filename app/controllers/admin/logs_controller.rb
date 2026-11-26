@@ -11,10 +11,19 @@ module Admin
     def audit = show_log("audit")
     def admin = show_log("admin")
 
-    # Finishes the Airtable writes for a grant HCB already sent.
+    # Finishes an entry that stopped partway: the Airtable writes for a grant
+    # HCB already sent, or the steps left of a print approval.
     def retry
       event = Event.find_by(id: params[:id], category: "admin")
-      return redirect_to admin_log_path, alert: "Nothing to retry there." unless event&.result == "airtable_failed"
+      return redirect_to admin_log_path, alert: "Nothing to retry there." unless event && Event.needs_retry.exists?(event.id)
+      if event.action == "print_approved"
+        begin
+          PrintCharger.run!(event)
+          return redirect_to admin_log_path, notice: "Finished approving #{event.printer_name || "that"}'s print."
+        rescue PrintCharger::Failed => e
+          return redirect_to admin_log_path, alert: e.message
+        end
+      end
       if GrantSender.run_steps!(event)
         redirect_to admin_log_path, notice: "Airtable updated for #{event.printer_name || "that entry"}."
       else

@@ -1,0 +1,101 @@
+<% content_for :title, "admin · prints · print legion" %>
+<% content_for :live, "dashboard" %>
+<% content_for :favicon, "guyblue.png" %>
+<% content_for :logo, "guyblue.png guyred.png guygreen.png" %>
+<%= render "admin/shared/header", section: :prints %>
+<% usd = ->(cents) { number_to_currency(cents / 100.0) } %>
+
+<section class="dash-section">
+  <%= form_with url: admin_prints_path, method: :get, class: "admin-search" do |f| %>
+    <%= f.select :status, [["waiting for review", "pending"], ["approved", "approved"], ["all prints", "all"]], { selected: @status }, class: "dash-input admin-select" %>
+    <%= f.select :ysws, [["every YSWS", ""]] + @every_ysws.map { [_1, _1] }, { selected: @ysws }, class: "dash-input admin-select" %>
+    <%= f.submit "filter", class: "cta cta-cyan dash-save", name: nil %>
+  <% end %>
+  <h2 class="admin-heading"><%= { "pending" => "waiting for review", "approved" => "approved", "all" => "all prints" }[@status] %><%= " · #{@ysws}" if @ysws %> <span class="admin-count"><%= @prints.size %></span></h2>
+  <% if @prints.empty? %><p class="dash-empty">No prints here.</p><% end %>
+
+  <datalist id="ysws-names"><% @every_ysws.each do |n| %><option value="<%= n %>"></option><% end %></datalist>
+  <ol class="admin-list">
+    <% @prints.each do |pr| %>
+      <% printer = @printers[pr.printer_id]; person = @recipients[pr.recipient]; row = @ysws_rows[pr.ysws.to_s.downcase] %>
+      <% hidden = { status: @status, filter_ysws: @ysws } %>
+      <li class="dash-card admin-print" id="print-<%= pr.id %>">
+        <div class="admin-print-media">
+          <% if (img = pr.images.first) %>
+            <a href="<%= img[:url] %>" target="_blank" rel="noopener"><img src="<%= img[:thumb] %>" alt="photo of the print" loading="lazy"></a>
+            <% if pr.images.size > 1 %><span class="dash-print-meta">+<%= pr.images.size - 1 %> more <%= "photo".pluralize(pr.images.size - 1) %></span><% end %>
+          <% else %>
+            <span class="admin-print-noimage">no photo</span>
+          <% end %>
+        </div>
+
+        <div class="admin-print-main">
+          <div class="admin-who">
+            <b class="admin-name"><%= pr.ysws || "no YSWS" %></b>
+            <span class="grant-status <%= { "pending" => "is-not-activated", "approved" => "is-frozen", "paid" => "is-active" }[pr.status] %>"><%= pr.status %></span>
+            <% if pr.duplicate %><span class="grant-status is-cancelled">marked duplicate</span><% end %>
+            <% if !pr.approved && !row %><span class="admin-warn">not on the YSWS tab</span>
+            <% elsif !pr.approved && !row.hcb_org %><span class="admin-warn">YSWS has no HCB organization</span><% end %>
+            <span class="dash-print-meta"><%= pr.created ? "sent #{time_ago_in_words(pr.created)} ago (#{pr.created.strftime("%-d %b %Y")})" : "" %></span>
+          </div>
+
+          <dl class="admin-facts">
+            <div><dt>printer</dt><dd><%= printer&.name || "unknown" %> <% if printer&.slack_id %><span class="dash-mono"><%= printer.slack_id %></span><% end %></dd></div>
+            <div><dt>recipient</dt><dd>
+              <% if person&.avatar %><img class="admin-avatar" src="<%= person.avatar %>" alt=""><% end %>
+              <%= person&.name || "unknown" %> <% if pr.recipient %><span class="dash-mono"><%= pr.recipient %></span><% end %></dd></div>
+            <div><dt>country</dt><dd><%= pr.country || "not given" %></dd></div>
+            <div><dt>tracking</dt><dd class="admin-wrap"><%= pr.tracking || "none" %></dd></div>
+            <div><dt>cost</dt><dd><b><%= usd.(pr.cost_cents) %></b> <span class="dash-print-meta">= <%= number_with_delimiter(pr.weight.to_f.round(1).to_s.delete_suffix(".0")) %> g × $50/kg (<%= usd.(pr.print_cents) %>) + <%= usd.(pr.shipping_cents) %> shipping</span></dd></div>
+          </dl>
+
+          <p class="admin-links">
+            <% [["recipient's card", pr.recipient_grant], ["shipping card", pr.shipping_grant], ["Slack post", pr.message_url], ["GitHub", pr.github_url], ["big files", pr.files_location]].each do |label, url| %>
+              <% if url %><a class="u" href="<%= url %>" target="_blank" rel="noopener"><%= label %></a><% end %>
+            <% end %>
+            <% pr.proof.each_with_index do |a, i| %><a class="u" href="<%= a[:url] %>" target="_blank" rel="noopener">shipping receipt<%= " #{i + 1}" if pr.proof.size > 1 %></a><% end %>
+            <% pr.stls.first(4).each do |a| %><a class="u" href="<%= a[:url] %>" target="_blank" rel="noopener"><%= a[:name].truncate(28) %></a><% end %>
+            <% unless pr.recipient_grant %><span class="admin-warn">no recipient card link</span><% end %>
+          </p>
+          <% [["anything else", pr.anything_else], ["notes", pr.notes]].each do |label, text| %>
+            <% if text %><p class="admin-quote"><span class="control-label"><%= label %></span> <%= text %></p><% end %>
+          <% end %>
+
+          <% unless pr.approved %>
+            <%= form_with url: admin_print_path(id: pr.id), method: :patch, class: "admin-print-edit" do |f| %>
+              <%= hidden_field_tag :status, hidden[:status] %><%= hidden_field_tag :filter_ysws, hidden[:filter_ysws] %>
+              <label class="dash-field"><span class="control-label">YSWS</span>
+                <%= f.text_field :ysws, value: pr.ysws, list: "ysws-names", required: true, maxlength: YswsDirectory::NAME_MAX, autocomplete: "off", class: "dash-input" %></label>
+              <label class="dash-field"><span class="control-label">weight (g)</span>
+                <%= f.text_field :weight, value: pr.weight.to_f.round(2).to_s.delete_suffix(".0"), required: true, inputmode: "decimal", pattern: "\\d{1,6}(\\.\\d{1,2})?", class: "dash-input send-short" %></label>
+              <label class="dash-field"><span class="control-label">shipping (USD)</span>
+                <%= f.text_field :shipping, value: pr.shipping.to_f.round(2).to_s.delete_suffix(".0"), required: true, inputmode: "decimal", pattern: "\\d{1,6}(\\.\\d{1,2})?", class: "dash-input send-short" %></label>
+              <%= f.submit "save", class: "cta cta-cyan dash-save" %>
+            <% end %>
+            <p class="dash-hint">A YSWS name that doesn't exist yet is added to Airtable (inactive) when you save.</p>
+          <% end %>
+        </div>
+
+        <% unless pr.approved %>
+          <div class="admin-print-actions">
+            <details class="grant-cancel">
+              <summary class="cta cta-orange dash-save">approve</summary>
+              <div class="grant-cancel-panel">
+                <p>Withdraws <b><%= usd.(pr.cost_cents) %></b> from the recipient's card, then transfers <%= usd.(pr.cost_cents) %> from
+                  <b><%= pr.ysws || "the YSWS" %></b><%= row&.hcb_org ? " (hcb.hackclub.com/#{row.hcb_org})" : "" %> to Print Legion. If the card is short, the organizers get pinged and the YSWS pays the full amount.</p>
+                <%= button_to "approve and charge #{usd.(pr.cost_cents)}", admin_approve_print_path(id: pr.id, **hidden.compact), method: :post, class: "cta cta-orange dash-save" %>
+              </div>
+            </details>
+            <details class="grant-cancel">
+              <summary class="pill pill-cyan">approved and paid</summary>
+              <div class="grant-cancel-panel">
+                <p>For a print that was already paid another way: ticks approved and fulfilled. No money moves.</p>
+                <%= button_to "mark approved and paid", admin_mark_print_paid_path(id: pr.id, **hidden.compact), method: :post, class: "cta cta-cyan dash-save" %>
+              </div>
+            </details>
+          </div>
+        <% end %>
+      </li>
+    <% end %>
+  </ol>
+</section>

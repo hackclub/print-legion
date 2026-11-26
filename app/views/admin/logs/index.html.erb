@@ -36,7 +36,7 @@
         </thead>
         <tbody>
           <% @events.each do |e| %>
-            <tr class="<%= "is-failed" if e.result == "airtable_failed" %>">
+            <tr class="<%= "is-failed" if %w[airtable_failed hcb_failed].include?(e.result) %>">
               <td class="admin-when"><time datetime="<%= e.created_at.utc.iso8601 %>" title="<%= e.created_at.utc.strftime("%-d %b %Y %H:%M UTC") %>"><%= e.created_at.utc.strftime("%-d %b, %H:%M") %></time></td>
               <td><span class="admin-event is-<%= e.action.dasherize %>"><%= e.label %></span></td>
               <% if admin_log %><td><%= e.actor&.split("@")&.first %></td><% end %>
@@ -47,8 +47,17 @@
                 <% else %><%= e.summary %><% end %>
                 <% if (url = e.details_hash["card_url"]) %> · <a class="u" href="<%= url %>" target="_blank" rel="noopener">card</a><% end %>
                 <% if e.result == "sending" %> · <span class="admin-warn">didn't finish: check HCB</span><% end %>
+                <% if e.action == "print_approved" && (st = e.details_hash["state"]) %>
+                  <span class="dash-print-meta"><%= [("#{number_to_currency(st["withdrawn"].to_i / 100.0)} from the card" if st.key?("withdrawn")),
+                    ("organizers pinged" if st["notified"] == "sent"), ("Slack ping failed (#{st["notified"].delete_prefix("failed: ")})" if st["notified"].to_s.start_with?("failed")),
+                    ("transferred" if st["transferred"])].compact.join(" · ") %></span>
+                <% end %>
+                <% if e.result == "hcb_failed" %>
+                  <span class="admin-warn">stopped: <%= e.details_hash["error"].to_s.first(120) %></span>
+                  <%= button_to "retry", admin_retry_path(id: e.id), method: :post, class: "pill pill-orange", form_class: "admin-retry-form" %>
+                <% end %>
                 <% if e.result == "airtable_failed" %>
-                  <span class="admin-warn">HCB sent it, Airtable wasn't updated</span>
+                  <span class="admin-warn"><%= e.action == "print_approved" ? "charged, but Airtable wasn't updated" : "HCB sent it, Airtable wasn't updated" %></span>
                   <%= button_to "retry", admin_retry_path(id: e.id), method: :post, class: "pill pill-orange", form_class: "admin-retry-form" %>
                 <% end %>
               </td>

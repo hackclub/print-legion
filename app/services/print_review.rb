@@ -1,0 +1,101 @@
+# Prints for admins to review: everything shown on the prints tab, and the
+# edits allowed before approval (YSWS, weight, shipping cost).
+class PrintReview
+  R = AirtableConfig::PRINTS
+  PER_KG_CENTS = 50_00 # matches the Cost formula on prints: $50/kg + shipping
+  Invalid = Class.new(StandardError) # message is safe to show admins
+
+  Print = Struct.new(:id, :created, :printer_id, :recipient, :ysws, :weight, :shipping, :country, :images, :proof,
+                     :stls, :recipient_grant, :shipping_grant, :message_url, :github_url, :tracking, :notes,
+                     :anything_else, :files_location, :approved, :fulfilled, :duplicate, keyword_init: true) do
+    def print_cents = (weight.to_f / 1000 * PER_KG_CENTS).round
+    def shipping_cents = (shipping.to_f * 100).round
+    def cost_cents = print_cents + shipping_cents
+    def status = approved ? (fulfilled ? "paid" : "approved") : "pending"
+  end
+
+  FIELDS = %i[created printer recipient program weight_grams shipping_cost sent_to_country print_image shipping_proof stl_file
+              recipient_grant shipping_grant message_url github_url tracking notes anything_else files_location approved
+              fulfilled duplicate].freeze
+
+  class << self
+    # status: "pending" (not approved), "approved", or "all". ysws: a name or nil.
+    def list(status: "pending", ysws: nil)
+      parts = []
+      parts << "NOT({approved?})" if status == "pending"
+      parts << "{approved?}" if status == "approved"
+      parts << %({what program is this print for?}='#{ysws.gsub("'", "\\\\'")}') if ysws.present?
+      formula = parts.empty? ? nil : (parts.size == 1 ? parts.first : "AND(#{parts.join(",")})")
+      rows, = client.list(R[:table], fields: R.values_at(*FIELDS), formula:, all_pages: true)
+      prints = rows.map { from(_1) }
+      prints = prints.reject(&:approved) if status == "pending"
+      prints = prints.select(&:approved) if status == "approved"
+      prints = prints.select { _1.ysws.to_s.casecmp?(ysws) } if ysws.present?
+      status == "pending" ? prints.sort_by { _1.created || Time.at(0) } : prints.sort_by { _1.created || Time.at(0) }.reverse
+    end
+
+    def find(id)
+      raise ArgumentError, "bad record id" unless id.to_s.match?(/\Arec[A-Za-z0-9]{14}\z/)
+      from(client.find(R[:table], id))
+    end
+
+    # Changes YSWS, weight or shipping on a print that isn't approved yet. A
+    # YSWS that doesn't exist yet is added (inactive) to the YSWS table and as
+    # an option on prints. Returns { field => [old, new] }.
+    def edit!(id, ysws:, weight:, shipping:)
+      print = find(id)
+      raise Invalid, "This print is already approved, so it can't be changed here." if print.approved
+
+      name = YswsDirectory.clean_name(ysws)
+      known = YswsDirectory.every_name.find { _1.casecmp?(name) }
+      name = known || name
+      w = number(weight, "Weight", max: 50_000, positive: true)
+      s = number(shipping, "Shipping cost", max: 500)
+
+      changes = {}
+      changes[:ysws] = [print.ysws, name] unless print.ysws.to_s == name
+      changes[:weight] = [print.weight, w] unless print.weight.to_f == w
+      changes[:shipping] = [print.shipping, s] unless print.shipping.to_f == s
+      return changes if changes.empty?
+
+      YswsDirectory.ensure!(name) unless known && YswsDirectory.find_by_name(name)
+      fields = { ysws: R[:program], weight: R[:weight_grams], shipping: R[:shipping_cost] }
+      client.update(R[:table], id, changes.to_h { |k, (_, v)| [fields[k], v] }, typecast: true)
+      YswsDirectory.forget!
+      changes
+    end
+
+    def mark!(id, approved:, fulfilled:)
+      client.update(R[:table], id, { R[:approved] => approved, R[:fulfilled] => fulfilled })
+    end
+
+    private
+
+    def client = AirtableClient.instance
+
+    def number(raw, label, max:, positive: false)
+      s = raw.to_s.strip.delete_prefix("$")
+      raise Invalid, "#{label} must be a number like 12.5." unless s.match?(/\A\d{1,6}(\.\d{1,2})?\z/)
+      v = s.to_f
+      raise Invalid, "#{label} must be more than 0." if positive && !v.positive?
+      raise Invalid, "#{label} can't be more than #{max}." if v > max
+      v
+    end
+
+    def from(rec)
+      f = rec["fields"]
+      att = ->(k) { Array(f[R[k]]).filter_map { |a| a.is_a?(Hash) && a["url"] && { url: a["url"], thumb: a.dig("thumbnails", "large", "url") || a["url"], name: a["filename"].to_s, type: a["type"].to_s } } }
+      url = ->(k) { (v = f[R[k]].to_s.strip).match?(%r{\Ahttps://\S+\z}) ? v : nil }
+      Print.new(
+        id: rec["id"], created: (Time.zone.parse(f[R[:created]].to_s) rescue nil) || (Time.zone.parse(rec["createdTime"].to_s) rescue nil),
+        printer_id: Array(f[R[:printer]]).first, recipient: f[R[:recipient]].to_s.strip.upcase.presence,
+        ysws: f[R[:program]].to_s.strip.presence, weight: f[R[:weight_grams]]&.to_f, shipping: f[R[:shipping_cost]]&.to_f,
+        country: f[R[:sent_to_country]].to_s.strip.presence, images: att.(:print_image), proof: att.(:shipping_proof), stls: att.(:stl_file),
+        recipient_grant: url.(:recipient_grant), shipping_grant: url.(:shipping_grant), message_url: url.(:message_url),
+        github_url: url.(:github_url), tracking: f[R[:tracking]].to_s.strip.presence, notes: f[R[:notes]].to_s.strip.presence,
+        anything_else: f[R[:anything_else]].to_s.strip.presence, files_location: url.(:files_location),
+        approved: !!f[R[:approved]], fulfilled: !!f[R[:fulfilled]], duplicate: !!f[R[:duplicate]]
+      )
+    end
+  end
+end

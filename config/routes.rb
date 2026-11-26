@@ -31,6 +31,11 @@ Rails.application.routes.draw do
     post "grants/requests/:request/send", to: "grants#send_request", as: :send_request, constraints: { request: rec }
     post "grants/:grant/topup", to: "grants#topup", as: :topup, constraints: { grant: /[A-Za-z0-9]{4,32}/ }
     post "grants/:grant/cancel", to: "grants#cancel", as: :cancel_grant, constraints: { grant: /[A-Za-z0-9]{4,32}/ }
+    get "prints", to: "prints#index"
+    patch "prints/:id", to: "prints#update", as: :print, constraints: { id: rec }
+    post "prints/:id/approve", to: "prints#approve", as: :approve_print, constraints: { id: rec }
+    post "prints/:id/paid", to: "prints#mark_paid", as: :mark_print_paid, constraints: { id: rec }
+    resources :ysws, only: %i[index create update], constraints: { id: rec }
     get "prizes", to: "prizes#index"
     post "prizes/:printer/:prize/send", to: "prizes#send_prize", as: :send_prize,
                                         constraints: { printer: rec, prize: /#{PrizeLadder::PRIZES.keys.join("|")}/ }
