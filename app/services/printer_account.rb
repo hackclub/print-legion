@@ -8,12 +8,13 @@ class PrinterAccount
   P = AirtableConfig::PRINTERS
   R = AirtableConfig::PRINTS
 
-  Account = Struct.new(:id, :name, :avatar, :bio, :email, :country, :active, :slack_id, :hackatime,
+  Account = Struct.new(:id, :name, :avatar, :bio, :website, :email, :country, :active, :slack_id, :hackatime,
                        :total_grams, :print_ids, :grant_ids, :shipping_request_ids, keyword_init: true)
   Invalid = Class.new(StandardError) # message is safe to show the printer
 
   NAME_MAX = 40
   BIO_MAX = 500
+  WEBSITE_MAX = 200
   AVATAR_MAX_BYTES = 5 * 1024 * 1024 # Airtable's upload limit
   AVATAR_TYPES = {
     "image/png" => ["png", "\x89PNG\r\n\x1A\n".b],
@@ -38,7 +39,7 @@ class PrinterAccount
     # ---- reading ---------------------------------------------------------------
 
     def load(id)
-      fields = P.values_at(:display_name, :profile_picture, :bio, :email, :country, :active, :slack_id, :hackatime,
+      fields = P.values_at(:display_name, :profile_picture, :bio, :website, :email, :country, :active, :slack_id, :hackatime,
                            :total_grams, :prints, :grants, :shipping_requests)
       rec = client.find(P[:table], id, fields:)
       f = rec["fields"]
@@ -48,6 +49,7 @@ class PrinterAccount
         name: f[P[:display_name]].to_s.strip.presence || "printer",
         avatar: avatar&.dig("thumbnails", "large", "url") || avatar&.dig("url"),
         bio: f[P[:bio]].to_s.strip,
+        website: f[P[:website]].to_s.strip,
         email: f[P[:email]].presence,
         country: f[P[:country]].presence,
         active: !!f[P[:active]],
@@ -96,7 +98,7 @@ class PrinterAccount
 
     # Name, bio and active flag in one write. nil means "not sent, leave it".
     # Returns the labels of what actually changed (nothing changed: no write).
-    def update_details(id, name: nil, bio: nil, active: nil)
+    def update_details(id, name: nil, bio: nil, website: nil, active: nil)
       wanted = {}
       unless name.nil?
         name = name.to_s.unicode_normalize(:nfc).gsub(/[[:cntrl:]]/, "").squish
@@ -112,17 +114,40 @@ class PrinterAccount
         wanted[:bio] = bio
       end
       wanted[:active] = active unless active.nil?
-      return [] if wanted.empty?
+      return [] if wanted.empty? && website.nil?
 
       current = client.find(P[:table], id)["fields"]
-      now = { display_name: current[P[:display_name]].to_s.strip, bio: current[P[:bio]].to_s.strip, active: !!current[P[:active]] }
+      now = { display_name: current[P[:display_name]].to_s.strip, bio: current[P[:bio]].to_s.strip,
+              website: current[P[:website]].to_s.strip, active: !!current[P[:active]] }
+      # Checked only when it changed, so an old value that isn't a link (some
+      # rows hold "Upcoming" or a city) doesn't block saving the rest.
+      wanted[:website] = clean_website(website) unless website.nil? || website.to_s.strip == now[:website]
       changes = wanted.reject { |k, v| now[k] == v }
       return [] if changes.empty?
 
       client.update(P[:table], id, changes.to_h { |k, v| [P[k], v] })
       expire_public_profiles
       Rails.cache.delete("live:stats:v1") if changes.key?(:active) # rank list follows active printers
-      changes.keys.map { { display_name: "name", bio: "bio", active: "active status" }[_1] }
+      changes.keys.map { { display_name: "name", bio: "bio", website: "website", active: "active status" }[_1] }
+    end
+
+    # "example.com" -> "https://example.com". Blank clears it. Only plain
+    # http(s) links to a real-looking host; no logins in the link.
+    def clean_website(raw)
+      url = raw.to_s.unicode_normalize(:nfc).gsub(/[[:cntrl:]]/, "").strip
+      return "" if url.empty?
+      raise Invalid, "Keep your website to #{WEBSITE_MAX} characters." if url.length > WEBSITE_MAX
+
+      url = "https://#{url}" unless url.match?(%r{\A[a-z][a-z0-9+.-]*://}i)
+      uri = begin
+        URI.parse(url)
+      rescue URI::InvalidURIError
+        nil
+      end
+      unless uri.is_a?(URI::HTTP) && uri.host.to_s.match?(/\A[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}\z/i) && uri.userinfo.nil?
+        raise Invalid, "That website doesn't look like a link. Try something like example.com."
+      end
+      url
     end
 
     # Replaces the profile picture with an uploaded file (ActionDispatch upload).

@@ -93,7 +93,7 @@ class DashboardController < ApplicationController
 
   def update_profile
     raw = params[:profile]
-    profile = raw.is_a?(ActionController::Parameters) ? raw.permit(:display_name, :bio, :active, :avatar) : {}
+    profile = raw.is_a?(ActionController::Parameters) ? raw.permit(:display_name, :bio, :website, :active, :avatar) : {}
     active = profile.key?(:active) ? ActiveModel::Type::Boolean.new.cast(profile[:active]) : nil
     blocked = nil
     # Switching on needs both eligibility checks to pass, whatever the form sent.
@@ -104,7 +104,8 @@ class DashboardController < ApplicationController
         blocked = "You can't switch to active right now (#{eligibility.reasons.presence&.to_sentence || "couldn't check your eligibility"})."
       end
     end
-    saved = PrinterAccount.update_details(current_printer_id, name: profile[:display_name].presence, bio: profile[:bio], active:)
+    saved = PrinterAccount.update_details(current_printer_id, name: profile[:display_name].presence, bio: profile[:bio],
+                                                          website: profile[:website], active:)
     if profile[:avatar].present?
       PrinterAccount.update_avatar(current_printer_id, profile[:avatar])
       saved << "picture"

@@ -77,6 +77,11 @@
         <span class="control-label">bio <span class="dash-count" data-count-for="profile_bio"></span></span>
         <%= f.text_area :bio, value: @account.bio, maxlength: PrinterAccount::BIO_MAX, rows: 4, placeholder: "What you print on, what you like printing…", class: "dash-input dash-textarea" %>
       </label>
+      <label class="dash-field">
+        <span class="control-label">website</span>
+        <%= f.text_field :website, value: @account.website, maxlength: PrinterAccount::WEBSITE_MAX, inputmode: "url", autocomplete: "url", spellcheck: false, placeholder: "yoursite.com", class: "dash-input" %>
+        <span class="dash-hint">Linked from your card on the printers page. Leave it empty for no link.</span>
+      </label>
       <label class="dash-toggle<%= " is-locked" if !@account.active && !e.can_activate? %>">
         <% toggle_off = !@account.active && !e.can_activate? %>
         <%= f.check_box :active, { checked: @account.active, disabled: toggle_off, class: "dash-toggle-input", role: "switch" }, "1", "0" %>
