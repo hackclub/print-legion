@@ -39,12 +39,21 @@ module Admin
 
     def approve
       event = PrintCharger.approve!(admin: admin_email, print_id: params[:id])
-      st = event.details_hash["state"]
-      cost = helpers.number_to_currency(event.amount_cents / 100.0)
-      message = "Approved. Charged #{cost} to #{event.details_hash["ysws"]}"
-      message += st["withdrawn"].to_i < event.amount_cents ?
-        ": the card only covered #{helpers.number_to_currency(st["withdrawn"].to_i / 100.0)}, #{st["notified"] == "sent" ? "so the organizers were pinged in Slack" : "and the Slack ping failed (#{st["notified"]})"}." :
-        ", taken from the recipient's card."
+      d = event.details_hash
+      st = d["state"]
+      usd = ->(cents) { helpers.number_to_currency(cents.to_i / 100.0) }
+      message = "Approved. Charged #{usd.(event.amount_cents)} to #{d["ysws"]}"
+      if st["withdrawn"].to_i >= event.amount_cents
+        message += ", taken from the recipient's card."
+      else
+        pinged = Array(d["organizers"]).size
+        slack = if st["notified"] != "sent" then "the Slack post failed (#{st["notified"]})"
+                elsif pinged.zero? then "it was posted in Slack (no organizers to ping)"
+                else "#{pinged} #{"organizer".pluralize(pinged)} #{pinged == 1 ? "was" : "were"} pinged in Slack"
+                end
+        card = st["card_status"] == "active" ? "the card only covered #{usd.(st["withdrawn"])}" : "the card was #{st["card_status"] == "canceled" ? "cancelled" : st["card_status"]}"
+        message += ": #{card}, so #{slack}."
+      end
       back(notice: message)
     rescue PrintCharger::Failed => e
       back(alert: e.message)

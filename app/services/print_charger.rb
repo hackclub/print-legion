@@ -1,8 +1,10 @@
 # Approving a print charges its YSWS, in this order:
 #
 #   1. withdraw the cost from the recipient's card grant (back to the YSWS's
-#      HCB organization). If the card has less than that, take what's left and
-#      ping the YSWS's organizers in Slack.
+#      HCB organization). If the card has less than that (or has expired or
+#      been cancelled), take what's left and ping the YSWS's organizers in
+#      Slack, with the print's photo and details in the message's thread.
+#      Organizers who opted out on the YSWS tab aren't pinged.
 #   2. transfer the full cost from the YSWS's organization to Print Legion.
 #   3. tick approved and fulfilled on the print.
 #
@@ -33,7 +35,8 @@ class PrintCharger
         summary: "#{ysws.name} · #{print.weight.to_f.round(1).to_s.delete_suffix(".0")} g", dedupe_key: "print:#{print.id}:approve",
         details: { "print_id" => print.id, "ysws" => ysws.name, "hcb_org" => ysws.hcb_org, "grant_id" => grant_id,
                    "card_url" => print.recipient_grant, "recipient" => print.recipient, "weight" => print.weight,
-                   "shipping" => print.shipping, "message_url" => print.message_url, "organizers" => ysws.organizers,
+                   "shipping" => print.shipping, "message_url" => print.message_url, "organizers" => ysws.pinged,
+                   "country" => print.country, "github_url" => print.github_url,
                    "state" => {} }.to_json
       )
       run!(event)
@@ -59,13 +62,18 @@ class PrintCharger
         balance = grant["balance_cents"].to_i
         take = grant["status"] == "active" ? [balance, cost].min : 0
         hcb.withdraw_card_grant(d["grant_id"], amount_cents: take) if take.positive?
-        st.merge!("withdrawn" => take, "card_balance" => balance, "card_status" => grant["status"])
+        st.merge!("withdrawn" => take, "card_balance" => balance, "card_amount" => grant["amount_cents"].to_i, "card_status" => grant["status"])
         save.()
       end
 
       if st["withdrawn"] < cost && !st.key?("notified")
-        ok, error = SlackNotifier.post(CHANNEL, short_message(d, st, cost, event.printer_name))
+        ok, error, ts = SlackNotifier.post(CHANNEL, ping_message(d, st, cost))
         st["notified"] = ok ? "sent" : "failed: #{error}"
+        if ok
+          text, blocks = details_message(d, st, cost, event.printer_name)
+          t_ok, t_error, = SlackNotifier.post(CHANNEL, text, blocks:, thread_ts: ts)
+          st["thread"] = t_ok ? "sent" : "failed: #{t_error}"
+        end
         save.()
       end
 
@@ -131,17 +139,53 @@ class PrintCharger
       raise Failed, "Stopped partway: #{done.to_sentence.presence || "nothing moved"}, then #{result == "hcb_failed" ? "HCB" : "Airtable"} failed (#{message.first(120)}). Retry it from the admin log; finished steps won't repeat."
     end
 
-    def short_message(d, st, cost, printer)
+    # The message in the channel: who to ping and what's wrong with the card.
+    def ping_message(d, st, cost)
       pings = Array(d["organizers"]).map { "<@#{_1}>" }.join(" ")
-      lines = []
-      lines << "#{pings} heads up from Print Legion:".strip
-      lines << "A *#{d["ysws"]}* print was approved, but the recipient's card grant #{st["card_status"] == "active" ? "only had #{usd(st["card_balance"])}" : "is #{st["card_status"]}"} of the #{usd(cost)} it costs. The full #{usd(cost)} is being charged to #{d["ysws"]}'s HCB instead#{st["withdrawn"].to_i.positive? ? " (the #{usd(st["withdrawn"])} on the card went back to #{d["ysws"]} first)" : ""}."
-      lines << "• Recipient: #{d["recipient"] ? "<@#{d["recipient"]}>" : "unknown"} · printed by #{printer || "a Print Legion printer"}"
-      lines << "• Weight #{d["weight"].to_f.round(1).to_s.delete_suffix(".0")} g, shipping #{usd((d["shipping"].to_f * 100).round)}, total #{usd(cost)}"
-      lines << "• Card: #{d["card_url"]}" if d["card_url"]
-      lines << "• Post: #{d["message_url"]}" if d["message_url"]
-      lines << "(No organizers are listed for #{d["ysws"]} on Print Legion's YSWS tab.)" if Array(d["organizers"]).empty?
-      lines.join("\n")
+      problem = case st["card_status"]
+                when "active" then "only had #{usd(st["card_balance"])} of the #{usd(cost)} it costs"
+                when "canceled" then "was cancelled"
+                else "has #{st["card_status"].presence || "a problem"}"
+                end
+      text = "#{pings} A *#{d["ysws"]}* print was just approved on Print Legion, but the recipient's card grant #{problem}. " \
+             "The full #{usd(cost)} is being charged to #{d["ysws"]}'s HCB organization instead. Details in the thread."
+      text += "\n_(Nobody to ping for #{d["ysws"]}: no organizers are listed, or they've all opted out.)_" if pings.empty?
+      text.strip
+    end
+
+    # The thread reply: the print's photo and everything about it.
+    # Returns [fallback text, blocks].
+    def details_message(d, st, cost, printer)
+      image = begin
+        PrintReview.find(d["print_id"]).images.first&.dig(:thumb) # fresh: Airtable's links expire
+      rescue StandardError
+        nil
+      end
+      weight = d["weight"].to_f.round(1).to_s.delete_suffix(".0")
+      print_cents = (d["weight"].to_f / 1000 * PrintReview::PER_KG_CENTS).round
+      shipping_cents = (d["shipping"].to_f * 100).round
+      card = "#{st["card_status"] == "canceled" ? "cancelled" : st["card_status"]} · #{usd(st["card_balance"])} left of #{usd(st["card_amount"])}"
+      card += " (#{usd(st["withdrawn"])} taken off)" if st["withdrawn"].to_i.positive?
+      fields = {
+        "Recipient" => d["recipient"] ? "<@#{d["recipient"]}>" : "unknown",
+        "Printer" => printer || "unknown",
+        "Weight" => "#{weight} g",
+        "Country" => d["country"] || "not given",
+        "Print" => "#{usd(print_cents)} (#{weight} g × $50/kg)",
+        "Shipping" => usd(shipping_cents),
+        "Total" => "*#{usd(cost)}*",
+        "Recipient's card" => card
+      }
+      links = [["Slack post", d["message_url"]], ["GitHub", d["github_url"]], ["card", d["card_url"]]]
+              .filter_map { |label, url| "<#{url}|#{label}>" if url.to_s.match?(%r{\Ahttps://[^\s|>]+\z}) }
+      blocks = [
+        { type: "section", text: { type: "mrkdwn", text: "*#{d["ysws"]}* print · #{usd(cost)} charged to `#{d["hcb_org"]}` on HCB" } },
+        { type: "section", fields: fields.map { |k, v| { type: "mrkdwn", text: "*#{k}*\n#{v}" } } }
+      ]
+      blocks << { type: "image", image_url: image, alt_text: "photo of the print" } if image.to_s.start_with?("https://")
+      blocks << { type: "context", elements: [{ type: "mrkdwn", text: links.join(" · ") }] } if links.any?
+      text = "#{d["ysws"]} print: #{weight} g, shipping #{usd(shipping_cents)}, total #{usd(cost)}. Recipient's card: #{card}."
+      [text, blocks]
     end
 
     def usd(cents) = ActiveSupport::NumberHelper.number_to_currency(cents.to_i / 100.0)

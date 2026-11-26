@@ -49,7 +49,8 @@
                 <% if e.result == "sending" %> · <span class="admin-warn">didn't finish: check HCB</span><% end %>
                 <% if e.action == "print_approved" && (st = e.details_hash["state"]) %>
                   <span class="dash-print-meta"><%= [("#{number_to_currency(st["withdrawn"].to_i / 100.0)} from the card" if st.key?("withdrawn")),
-                    ("organizers pinged" if st["notified"] == "sent"), ("Slack ping failed (#{st["notified"].delete_prefix("failed: ")})" if st["notified"].to_s.start_with?("failed")),
+                    (if st["notified"] == "sent" then (n = Array(e.details_hash["organizers"]).size).zero? ? "posted in Slack (nobody pinged)" : "#{n} #{"organizer".pluralize(n)} pinged" end), ("Slack ping failed (#{st["notified"].delete_prefix("failed: ")})" if st["notified"].to_s.start_with?("failed")),
+                    ("Slack thread failed (#{st["thread"].delete_prefix("failed: ")})" if st["thread"].to_s.start_with?("failed")),
                     ("transferred" if st["transferred"])].compact.join(" · ") %></span>
                 <% end %>
                 <% if e.result == "hcb_failed" %>
