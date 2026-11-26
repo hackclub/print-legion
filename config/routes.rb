@@ -26,7 +26,7 @@ Rails.application.routes.draw do
   # Admin: connect the HCB account that sends grants
   get "admin/hcb", to: "admin/hcb#show", as: :admin_hcb
   post "admin/hcb/connect", to: "admin/hcb#connect", as: :admin_hcb_connect
-  get "admin/hcb/callback", to: "admin/hcb#callback", as: :admin_hcb_callback
+  get "hcb/callback", to: "admin/hcb#callback", as: :admin_hcb_callback # as registered on HCB
 
   namespace :api do
     get "live", to: "live#show"     # stats (+ optional recent prints)

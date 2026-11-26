@@ -46,6 +46,6 @@ module Admin
 
     private
 
-    def redirect_uri = HcbConfig::REDIRECT_URI || "#{request.base_url}/admin/hcb/callback"
+    def redirect_uri = HcbConfig::REDIRECT_URI || "#{request.base_url}/hcb/callback"
   end
 end
