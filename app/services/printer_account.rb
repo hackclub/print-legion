@@ -165,7 +165,7 @@ class PrinterAccount
       fresh = after.reject { before.include?(_1["id"]) }.last
       raise Invalid, "Airtable didn't take the picture. Try again?" unless fresh
       # Keep only the new picture.
-      client.update(P[:table], id, P[:profile_picture] => [{ "id" => fresh["id"] }])
+      client.update(P[:table], id, { P[:profile_picture] => [{ "id" => fresh["id"] }] })
       expire_public_profiles
     end
 
@@ -181,7 +181,7 @@ class PrinterAccount
       return email if owner == id # already theirs
       raise Invalid, "Another printer already uses that email." if owner
 
-      client.update(P[:table], id, P[:email] => email)
+      client.update(P[:table], id, { P[:email] => email })
       email
     end
 

@@ -44,7 +44,7 @@ class FixtureAirtableClient
     url = "data:#{content_type};base64,#{Base64.strict_encode64(data)}"
     current = Array(find(table, id).dig("fields", field))
     att = { "id" => "att#{SecureRandom.alphanumeric(14)}", "url" => url, "filename" => filename, "type" => content_type }
-    update(table, id, field => current + [att])
+    update(table, id, { field => current + [att] })
   end
 
   def create(table, fields, typecast: false)
