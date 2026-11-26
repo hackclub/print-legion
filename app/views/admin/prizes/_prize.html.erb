@@ -1,0 +1,28 @@
+<%# One prize for one printer. locals: printer, standing %>
+<% prize = standing.prize %>
+<div class="admin-prize<%= " is-owed" if standing.owed? %>">
+  <span class="control-label"><%= prize.label %> · <%= number_to_currency(prize.amount_cents / 100, precision: 0) %></span>
+  <span class="admin-prize-note">
+    <% if standing.owed? %><span class="grant-status is-not-activated"><%= standing.owed > 1 ? "#{standing.owed} owed" : "owed" %></span><% end %>
+    <%= standing.note %>
+  </span>
+  <% if standing.owed? %>
+    <details class="grant-cancel">
+      <summary class="pill pill-orange">send</summary>
+      <div class="grant-cancel-panel">
+        <% if printer.email %>
+          <%= form_with url: admin_send_prize_path(printer: printer.id, prize: prize.key, q: params[:q].presence, show: params[:show].presence), method: :post do |f| %>
+            <label class="dash-field"><span class="control-label">amount (USD)</span>
+              <%= f.text_field :amount, value: prize.amount_cents / 100, inputmode: "decimal", required: true, pattern: "\\d{1,4}(\\.\\d{1,2})?", class: "dash-input send-short" %></label>
+            <p>An HCB grant to <b><%= printer.email %></b> for <%= prize.hcb_purpose.downcase %>, sent straight away.</p>
+            <%= f.submit "send #{prize.label} grant", class: "cta cta-orange dash-save" %>
+          <% end %>
+        <% else %>
+          <p><%= printer.name %> has no email, so no grant can be sent.</p>
+        <% end %>
+        <%= button_to "mark as given (no grant)", admin_mark_prize_path(printer: printer.id, prize: prize.key, q: params[:q].presence, show: params[:show].presence),
+                      method: :post, class: "admin-link-button", form_class: "admin-mark-form" %>
+      </div>
+    </details>
+  <% end %>
+</div>

@@ -1,0 +1,132 @@
+<% content_for :title, "admin · grants · print legion" %>
+<% content_for :live, "dashboard" %>
+<% content_for :favicon, "guyblue.png" %>
+<% content_for :logo, "guyblue.png guyred.png guygreen.png" %>
+<%= render "admin/shared/header", section: :grants %>
+<% money = ->(cents) { number_to_currency(cents / 100.0, precision: (cents % 100).zero? ? 0 : 2) } %>
+
+<section class="dash-section">
+  <h2 class="admin-heading">shipping requests <span class="admin-count"><%= @requests.size %></span></h2>
+  <% if @requests.empty? %>
+    <p class="dash-empty">No requests waiting.</p>
+  <% else %>
+    <ol class="admin-list">
+      <% @requests.each do |r| %>
+        <% p = @printers[r.printer_id]; e = p && @eligibility[p.id]; past = p ? @last_grants[p.id] : [] %>
+        <% last = past.first; shipping = past.count { _1.purpose == "Shipping Grant" } %>
+        <li class="dash-card admin-request">
+          <div class="admin-request-main">
+            <div class="admin-who">
+              <b class="admin-name"><%= p&.name || "unknown printer" %></b>
+              <span class="dash-mono"><%= p&.slack_id || r.slack_id || "no Slack ID" %></span>
+              <% if p && !p.active %><span class="grant-status is-expired">inactive</span><% end %>
+              <% if e %>
+                <span class="grant-status <%= e.hackatime_ok? ? "is-active" : "is-cancelled" %>">hackatime <%= p.hackatime || "unset" %></span>
+                <span class="grant-status <%= e.ysws_ok? ? "is-active" : (e.ysws_checked? ? "is-cancelled" : "is-expired") %>">YSWS <%= e.ysws_label %></span>
+              <% end %>
+            </div>
+            <p class="dash-print-meta">
+              requested <%= r.created ? "#{time_ago_in_words(r.created)} ago (#{r.created.strftime("%-d %b")})" : "on an unknown date" %>
+              <% if p %> · <%= p.total_prints %> prints · <%= number_with_delimiter(p.total_grams.round) %> g<% end %>
+              · <%= shipping.zero? ? "first shipping grant" : "#{shipping} shipping #{"grant".pluralize(shipping)} before" %>
+              <% if last %> · last grant: <%= last.purpose || "grant" %><%= last.amount ? " #{money.((last.amount * 100).round)}" : "" %><%= last.issued ? ", #{time_ago_in_words(last.issued)} ago" : "" %><% end %>
+            </p>
+            <p class="dash-print-meta">sends to <b><%= p&.email || "no email on record" %></b></p>
+            <% if r.hcb_email && p&.email && !r.hcb_email.casecmp?(p.email) %>
+              <p class="admin-warn">The request says <%= r.hcb_email %>. The grant still goes to the printer's own email.</p>
+            <% end %>
+            <% [["anything else", r.anything_else], ["notes", r.notes]].each do |label, text| %>
+              <% if text %><p class="admin-quote"><span class="control-label"><%= label %></span> <%= text %></p><% end %>
+            <% end %>
+          </div>
+          <% if p&.email %>
+            <details class="grant-cancel admin-send">
+              <summary class="cta cta-orange dash-save">send grant</summary>
+              <div class="grant-cancel-panel">
+                <%= form_with url: admin_send_request_path(request: r.id), method: :post, class: "admin-send-form" do |f| %>
+                  <label class="dash-field">
+                    <span class="control-label">amount (USD)</span>
+                    <%= f.text_field :amount, value: format("%.2f", @default_cents / 100.0).delete_suffix(".00"), inputmode: "decimal", required: true, pattern: "\\d{1,4}(\\.\\d{1,2})?", class: "dash-input send-short" %>
+                  </label>
+                  <p>A single-use card to <b><%= p.email %></b>. This sends money on HCB straight away.</p>
+                  <%= f.submit "yes, send it", class: "cta cta-orange dash-save" %>
+                <% end %>
+              </div>
+            </details>
+          <% else %>
+            <span class="admin-warn">no email: can't send</span>
+          <% end %>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+</section>
+
+<section class="dash-section" id="lookup">
+  <h2 class="admin-heading">look up a card</h2>
+  <%= form_with url: admin_grants_path(anchor: "lookup"), method: :get, class: "admin-search" do |f| %>
+    <%= f.search_field :q, value: @q, placeholder: "card link, name, Slack ID or email", class: "dash-input", autocomplete: "off", spellcheck: false %>
+    <%= f.submit "look up", class: "cta cta-cyan dash-save", name: nil %>
+  <% end %>
+  <% if @q %>
+    <% if @lookup_note %><p class="dash-empty"><%= @lookup_note %></p>
+    <% elsif @lookup.empty? %><p class="dash-empty">No printers match "<%= @q %>".</p><% end %>
+    <% if @cards.nil? && @lookup.any? %><p class="dash-hint grant-live-off">Live card details aren't available right now. Is HCB connected?</p><% end %>
+    <% @lookup.each do |p, grants| %>
+      <div class="admin-lookup">
+        <p class="admin-who"><b class="admin-name"><%= p&.name || "unknown printer" %></b>
+          <% if p %><span class="dash-mono"><%= p.slack_id %></span> <span class="dash-print-meta"><%= p.email %></span><% end %></p>
+        <% if grants.empty? %><p class="dash-empty">No grants issued.</p><% end %>
+        <ol class="dash-grants">
+          <% grants.each do |g| %>
+            <% card = @cards&.dig(g.url) %>
+            <% amount_cents = card&.amount_cents || (g.amount && (g.amount * 100).round) %>
+            <li class="dash-grant<%= " is-closed" if card && %w[cancelled expired].include?(card.status) %>">
+              <span class="dash-grant-amount"><%= amount_cents ? render("admin/shared/money", cents: amount_cents) : "–" %></span>
+              <span class="dash-grant-info">
+                <span class="dash-grant-head">
+                  <span class="dash-grant-purpose"><%= card&.purpose || g.purpose || "grant card" %></span>
+                  <% if card %><span class="grant-status is-<%= card.status.dasherize %>"><%= card.status.tr("_", " ") %></span><% end %>
+                </span>
+                <span class="dash-print-meta"><%= safe_join([
+                  g.issued ? "issued #{g.issued.strftime("%-d %b %Y")}" : "issue date unknown",
+                  (card.expires_on && "#{card.expires_on.past? ? "expired" : "expires"} #{card.expires_on.strftime("%-d %b %Y")}" if card),
+                  (card.last4 && tag.span("card •••• #{card.last4}", class: "dash-mono") if card)
+                ].compact, " · ") %></span>
+                <% if card&.balance_cents && card.amount_cents.to_i.positive? && !%w[cancelled expired].include?(card.status) %>
+                  <span class="grant-funds">
+                    <span class="grant-bar" role="progressbar" aria-label="funds left" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= card.percent_left %>"><span class="grant-bar-fill" style="width: <%= card.percent_left %>%"></span></span>
+                    <span class="grant-left"><%= money.(card.balance_cents) %> left</span>
+                  </span>
+                <% end %>
+              </span>
+              <span class="dash-grant-actions">
+                <% if g.url %><a class="pill pill-cyan" href="<%= g.url %>" target="_blank" rel="noopener">view card</a><% end %>
+                <% if card&.cancelable? && g.hcb_id %>
+                  <details class="grant-cancel">
+                    <summary class="pill pill-orange">top up</summary>
+                    <div class="grant-cancel-panel">
+                      <%= form_with url: admin_topup_path(grant: g.hcb_id.delete_prefix("cdg_"), q: @q), method: :post do |f| %>
+                        <label class="dash-field"><span class="control-label">add (USD)</span>
+                          <%= f.text_field :amount, inputmode: "decimal", required: true, pattern: "\\d{1,4}(\\.\\d{1,2})?", placeholder: "5", class: "dash-input send-short" %></label>
+                        <p>Adds money to this card on HCB straight away. A single-use card that's already been spent won't take more.</p>
+                        <%= f.submit "top up", class: "cta cta-orange dash-save" %>
+                      <% end %>
+                    </div>
+                  </details>
+                  <details class="grant-cancel">
+                    <summary class="pill pill-red">cancel</summary>
+                    <div class="grant-cancel-panel">
+                      <p>Cancel this grant? <%= card.balance_cents.to_i.positive? ? "The #{money.(card.balance_cents)} left goes back to Print Legion." : "" %> This can't be undone.</p>
+                      <%= button_to "yes, cancel it", admin_cancel_grant_path(grant: g.hcb_id.delete_prefix("cdg_"), q: @q), method: :post, class: "cta cta-orange dash-save" %>
+                    </div>
+                  </details>
+                <% end %>
+              </span>
+            </li>
+          <% end %>
+        </ol>
+      </div>
+    <% end %>
+  <% end %>
+</section>

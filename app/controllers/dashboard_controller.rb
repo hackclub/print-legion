@@ -58,6 +58,7 @@ class DashboardController < ApplicationController
     end
     HcbClient.instance.cancel_card_grant(id)
     GrantCard.forget(id)
+    Event.audit("grant_cancelled", hcb_grant_id: id, amount_cents: card.balance_cents, summary: card.purpose, **audit_who)
     Rails.logger.info("Grant #{id} cancelled by printer #{account.id}")
     redirect_to dashboard_grants_path, notice: "Grant cancelled. Anything left on it went back to Print Legion."
   rescue HcbClient::NotConnected
@@ -86,6 +87,7 @@ class DashboardController < ApplicationController
       Rails.cache.delete(lock) # nothing was made, so let them try again
       raise
     end
+    Event.audit("grant_requested", summary: "Shipping grant", **audit_who)
     redirect_to dashboard_grants_path, notice: "Shipping grant requested! The card will go to #{account.email || "your email"}."
   rescue ShippingGrantRequest::AlreadyPending
     redirect_to dashboard_grants_path, alert: "You already have a shipping grant request waiting."

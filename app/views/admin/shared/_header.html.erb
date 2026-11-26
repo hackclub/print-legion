@@ -1,0 +1,10 @@
+<%# Admin pages: the dashboard tabs, then a row of admin sections. %>
+<%= render "dashboard/header", title: "admin", active: :admin %>
+<nav class="admin-tabs" aria-label="admin">
+  <% { grants: [admin_grants_path, "grants"], prizes: [admin_prizes_path, "prizes"], audit: [admin_audit_path, "audit log"],
+       log: [admin_log_path, "admin log"], hcb: [admin_hcb_path, "HCB"] }.each do |key, (path, label)| %>
+    <a class="admin-tab<%= " is-active" if section == key %>" href="<%= path %>"<%= ' aria-current="page"'.html_safe if section == key %>><%= label %>
+      <% if key == :log && (n = Event.needs_retry.count).positive? %><span class="admin-tab-count" title="need a retry"><%= n %></span><% end %>
+    </a>
+  <% end %>
+</nav>

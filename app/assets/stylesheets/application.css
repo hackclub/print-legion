@@ -1951,6 +1951,7 @@ body[data-live="home"] .main {
 }
 .grant-cancel[open] summary {
     background: var(--dark-200);
+    color: var(--light-100);
 }
 .grant-cancel-panel {
     position: absolute;
@@ -2002,6 +2003,291 @@ body[data-live="home"] .main {
 }
 .admin-hcb .dash-hint {
     margin: 0 0 6px;
+}
+.admin-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--light-300);
+}
+.admin-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--light-300);
+    font-family: var(--display);
+    font-size: 18px;
+    line-height: 22px;
+    white-space: nowrap;
+}
+.admin-tab:hover {
+    border-color: var(--light-400);
+}
+.admin-tab.is-active {
+    background: var(--dark-200);
+    border-color: var(--dark-200);
+    color: var(--light-100);
+}
+.admin-tab-count,
+.admin-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--orange-100);
+    color: var(--dark-200);
+    font-family: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 20px;
+}
+.admin-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 29px;
+}
+.admin-count {
+    background: var(--light-300);
+}
+.admin-list {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.admin-request {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 18px;
+}
+.admin-request-main {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+.admin-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin: 0;
+}
+.admin-name {
+    font-size: 17px;
+}
+.admin-request .dash-print-meta {
+    margin: 0;
+}
+.admin-warn {
+    margin: 0;
+    color: var(--red-100);
+    font-size: 12px;
+    font-weight: 600;
+}
+.admin-quote {
+    margin: 2px 0 0;
+    padding: 6px 10px;
+    border-left: 3px solid var(--light-400);
+    background: var(--light-100);
+    font-size: 13px;
+    white-space: pre-line;
+}
+.admin-send {
+    flex: none;
+}
+.admin-request .grant-cancel-panel,
+.admin-prize .grant-cancel-panel {
+    position: static;
+    width: auto;
+    max-width: 320px;
+    margin-top: 8px;
+    box-shadow: none;
+}
+.admin-send-form,
+.grant-cancel-panel form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.admin-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+}
+.admin-search > .dash-input {
+    flex: 1 1 240px;
+    width: auto;
+}
+.admin-select {
+    flex: 0 0 auto;
+    width: auto;
+}
+.admin-date {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.admin-date .dash-input {
+    width: auto;
+}
+.admin-csv {
+    align-self: center;
+    font-size: 12px;
+    padding: 4px 10px;
+}
+.admin-lookup {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+.admin-prize-row {
+    gap: 10px;
+    padding: 14px 16px;
+}
+.admin-prizes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+.admin-prize {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--light-100);
+    border: 1px solid var(--light-300);
+}
+.admin-prize.is-owed {
+    border-color: var(--yellow-200);
+}
+.admin-prize-row.is-compact {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+}
+.is-compact .admin-prize {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+.is-compact .admin-prize > .control-label {
+    display: none;
+}
+.is-compact .grant-cancel[open] {
+    flex-basis: 100%;
+}
+.admin-prize-note {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--dark-100);
+}
+.admin-prize-note .grant-status {
+    margin-right: 4px;
+}
+.admin-mark-form {
+    margin: 0;
+}
+.admin-link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--dark-100);
+    font: inherit;
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.admin-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--light-300);
+    border-radius: 7px;
+}
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.admin-table th {
+    padding: 8px 10px;
+    background: var(--light-200);
+    font-size: 11px;
+    font-weight: 700;
+    text-align: left;
+    white-space: nowrap;
+}
+.admin-table td {
+    padding: 8px 10px;
+    border-top: 1px solid var(--light-300);
+    vertical-align: top;
+}
+.admin-table tr.is-failed td {
+    background: color-mix(in srgb, var(--red-100) 8%, var(--light-100));
+}
+.admin-when {
+    white-space: nowrap;
+    color: var(--dark-100);
+}
+.admin-event {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 7px;
+    background: var(--light-300);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.admin-event.is-grant-sent,
+.admin-event.is-prize-sent,
+.admin-event.is-grant-topped-up {
+    background: var(--green-100);
+}
+.admin-event.is-grant-cancelled {
+    background: var(--red-100);
+    color: var(--light-100);
+}
+.admin-event.is-prize-marked,
+.admin-event.is-grant-requested {
+    background: var(--yellow-100);
+}
+.admin-event.is-print-submitted,
+.admin-event.is-hcb-connected {
+    background: var(--cyan-100);
+}
+.admin-retry-form {
+    display: inline;
+    margin-left: 6px;
+}
+.admin-retry-form .pill {
+    border: 0;
+    cursor: pointer;
+}
+.admin-pager {
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
 .notice-card {
@@ -2097,6 +2383,12 @@ body[data-live="home"] .main {
     }
     .dash-grant-head .dash-grant-purpose {
         white-space: normal;
+    }
+    .admin-request {
+        flex-direction: column;
+    }
+    .admin-prizes {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .dash-grant.dash-grant-request {
         grid-template-columns: minmax(0, 1fr);

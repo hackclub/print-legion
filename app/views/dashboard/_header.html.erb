@@ -2,8 +2,8 @@
 <div class="title-row">
   <h1 class="page-title"><%= title %></h1>
   <nav class="dash-tabs" aria-label="dashboard">
-    <% tabs = { profile: dashboard_path, stats: dashboard_stats_path, grants: dashboard_grants_path } %>
-    <% tabs[:admin] = admin_hcb_path if admin? %>
+    <% tabs = admin_only? ? {} : { profile: dashboard_path, stats: dashboard_stats_path, grants: dashboard_grants_path } %>
+    <% tabs[:admin] = admin_root_path if admin? %>
     <% tabs.each do |tab, path| %>
       <a class="docs-tab<%= " is-active" if active == tab %>" href="<%= path %>"<%= ' aria-current="page"'.html_safe if active == tab %>><%= tab %></a>
     <% end %>

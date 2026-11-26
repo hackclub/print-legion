@@ -23,9 +23,25 @@ Rails.application.routes.draw do
   patch "dashboard/profile", to: "dashboard#update_profile", as: :dashboard_profile
   patch "dashboard/email", to: "dashboard#update_email", as: :dashboard_email
 
-  # Admin: connect the HCB account that sends grants
-  get "admin/hcb", to: "admin/hcb#show", as: :admin_hcb
-  post "admin/hcb/connect", to: "admin/hcb#connect", as: :admin_hcb_connect
+  # Admin (ADMIN_EMAILS only; everyone else gets a 404)
+  namespace :admin do
+    root to: "grants#index"
+    rec = /rec[A-Za-z0-9]{14}/
+    get "grants", to: "grants#index"
+    post "grants/requests/:request/send", to: "grants#send_request", as: :send_request, constraints: { request: rec }
+    post "grants/:grant/topup", to: "grants#topup", as: :topup, constraints: { grant: /[A-Za-z0-9]{4,32}/ }
+    post "grants/:grant/cancel", to: "grants#cancel", as: :cancel_grant, constraints: { grant: /[A-Za-z0-9]{4,32}/ }
+    get "prizes", to: "prizes#index"
+    post "prizes/:printer/:prize/send", to: "prizes#send_prize", as: :send_prize,
+                                        constraints: { printer: rec, prize: /#{PrizeLadder::PRIZES.keys.join("|")}/ }
+    post "prizes/:printer/:prize/mark", to: "prizes#mark", as: :mark_prize,
+                                        constraints: { printer: rec, prize: /#{PrizeLadder::PRIZES.keys.join("|")}/ }
+    get "audit", to: "logs#audit"
+    get "log", to: "logs#admin"
+    post "log/:id/retry", to: "logs#retry", as: :retry, constraints: { id: /\d+/ }
+    get "hcb", to: "hcb#show"
+    post "hcb/connect", to: "hcb#connect", as: :hcb_connect
+  end
   get "hcb/callback", to: "admin/hcb#callback", as: :admin_hcb_callback # as registered on HCB
 
   namespace :api do

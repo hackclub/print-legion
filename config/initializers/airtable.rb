@@ -21,6 +21,11 @@ module AirtableConfig
     grants: "fldnHbwaOwsH6ChYh", # "Grants Issued" links
     shipping_requests: "fldqkfJHmdzow6GqZ", # "Shipping Grants" links (requests)
     hackatime: "fld2Y5zNk4jPZyz3D", # hackatime_status: blue, green, red or blank
+    # Prizes (admin prizes tab; see PrizeLadder)
+    reimbursement_count: "fldgKQIUTi9k4UVb3", # filament grants paid
+    label_printer_given: "fldasFQWfCYNayM8o",
+    stickers_given: "fldjywMDMsLjtZxKY",
+    last_packing_grant: "fldg21W0TpZxlitBv", # total_prints when the last packing grant went out
     # Formula names (formulas can't use field IDs).
     slack_id_name: "slack_id",
     email_name: "email"
@@ -70,6 +75,8 @@ module AirtableConfig
     slack_id: "fldAboxrYANBsRHiu",
     printer: "fldTs7vUZ6j3Fz3eH",
     hcb_email: "fldpn0552spIWcb05",
+    anything_else: "fldVX4TT9EtO5bS3T",
+    notes: "fldJ8bUgor94JLttL",
     sent: "fldOQte7b6s5dnlja",
     created: "fldFVdy60x0LJcTck"
   }.freeze

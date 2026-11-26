@@ -1,0 +1,2 @@
+<%# Dollars from cents, with smaller cents when there are any. locals: cents %>
+<% if (cents % 100).zero? %><%= number_to_currency(cents / 100, precision: 0) %><% else %><%= number_to_currency(cents / 100, precision: 0) %><span class="dash-grant-cents"><%= format(".%02d", cents % 100) %></span><% end %>

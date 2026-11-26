@@ -1,0 +1,53 @@
+<% content_for :title, "admin · prizes · print legion" %>
+<% content_for :live, "dashboard" %>
+<% content_for :favicon, "guyblue.png" %>
+<% content_for :logo, "guyblue.png guyred.png guygreen.png" %>
+<%= render "admin/shared/header", section: :prizes %>
+
+<section class="dash-section">
+  <h2 class="admin-heading">pending filament grants <span class="admin-count"><%= @filament.size %></span></h2>
+  <p class="dash-hint">$20 for every 750 g printed. Sending one adds 1 to the printer's reimbursement count.</p>
+  <% if @filament.empty? %>
+    <p class="dash-empty">Nobody is owed filament<%= " in this search" if @q.present? %>.</p>
+  <% else %>
+    <ol class="admin-list">
+      <% @filament.each do |p, s| %>
+        <li class="dash-card admin-prize-row is-compact">
+          <div class="admin-who">
+            <b class="admin-name"><%= p.name %></b> <span class="dash-mono"><%= p.slack_id %></span>
+            <span class="dash-print-meta"><%= number_with_delimiter(p.total_grams.round) %> g</span>
+          </div>
+          <%= render "admin/prizes/prize", printer: p, standing: s["filament"] %>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+</section>
+
+<section class="dash-section">
+  <h2 class="admin-heading">all prizes</h2>
+  <p class="dash-hint">Current ladder: packing at 3 prints then every 9, stickers at 6 prints, label printer at 12 prints, filament every 750 g.</p>
+  <%= form_with url: admin_prizes_path, method: :get, class: "admin-search" do |f| %>
+    <%= f.search_field :q, value: @q, placeholder: "name, Slack ID or email", class: "dash-input", autocomplete: "off", spellcheck: false %>
+    <%= f.select :show, [["owed something", "owed"], ["everyone", "all"]], { selected: @show }, class: "dash-input admin-select" %>
+    <%= f.submit "filter", class: "cta cta-cyan dash-save", name: nil %>
+  <% end %>
+  <% if @rows.empty? %>
+    <p class="dash-empty"><%= @show == "owed" ? "Nobody is owed a prize" : "No printers" %><%= " matching \"#{@q}\"" if @q.present? %>.</p>
+  <% else %>
+    <ol class="admin-list">
+      <% @rows.each do |p, s| %>
+        <li class="dash-card admin-prize-row">
+          <div class="admin-who">
+            <b class="admin-name"><%= p.name %></b> <span class="dash-mono"><%= p.slack_id || "no Slack ID" %></span>
+            <% unless p.active %><span class="grant-status is-expired">inactive</span><% end %>
+            <span class="dash-print-meta"><%= p.total_prints %> prints · <%= number_with_delimiter(p.total_grams.round) %> g</span>
+          </div>
+          <div class="admin-prizes">
+            <% s.each_value do |standing| %><%= render "admin/prizes/prize", printer: p, standing: %><% end %>
+          </div>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+</section>

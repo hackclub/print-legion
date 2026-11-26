@@ -6,6 +6,7 @@ class SessionsController < ApplicationController
 
   def new
     return redirect_to dashboard_path if signed_in?
+    return redirect_to admin_root_path if admin?
     return render :unavailable, status: :service_unavailable unless HackClubAuthConfig.configured?
 
     state = SecureRandom.urlsafe_base64(32)
@@ -27,16 +28,21 @@ class SessionsController < ApplicationController
     return failed("Hack Club Auth didn't send a sign-in code.") unless code.is_a?(String) && code.length.between?(1, 512)
 
     identity = HackClubAuth.identify(code:, redirect_uri:)
-    unless identity.slack_id
-      reset_session
-      return render :no_slack, status: :forbidden
-    end
-    if (printer_id = PrinterAccount.record_id_for(identity))
-      sign_in!(printer_id, hca_id: identity.id, email: identity.email)
+    printer_id = identity.slack_id && PrinterAccount.record_id_for(identity)
+    if printer_id
+      name = (PrinterAccount.load(printer_id).name rescue nil)
+      sign_in!(printer_id, hca_id: identity.id, email: identity.email, name:, slack_id: identity.slack_id)
+      Event.audit("sign_in", result: "signed_in", **audit_who)
       redirect_to dashboard_path
+    elsif AdminConfig.admin?(identity.email) # an admin who isn't a printer
+      sign_in!(nil, hca_id: identity.id, email: identity.email, slack_id: identity.slack_id)
+      Event.audit("sign_in", result: "admin_only", actor: identity.email.downcase, slack_id: identity.slack_id)
+      redirect_to admin_root_path
     else
       reset_session
-      render :not_a_printer, status: :forbidden
+      result = identity.slack_id ? "not_a_printer" : "no_slack_id"
+      Event.audit("sign_in", result:, slack_id: identity.slack_id)
+      render(identity.slack_id ? :not_a_printer : :no_slack, status: :forbidden)
     end
   rescue HackClubAuth::Error, AirtableClient::Error => e
     Rails.logger.warn("Sign-in failed: #{e.class}: #{e.message}")
@@ -44,6 +50,7 @@ class SessionsController < ApplicationController
   end
 
   def destroy
+    Event.audit("sign_out", actor: current_admin_email, **audit_who) if signed_in? || admin?
     reset_session
     redirect_to root_path
   end
@@ -54,8 +61,12 @@ class SessionsController < ApplicationController
   # can't be used to sign in as someone.
   def dev
     raise ActionController::RoutingError, "Not Found" unless Rails.env.development? && request.local?
-    PrinterAccount.load(params[:id]) # must be a real printer record
-    sign_in!(params[:id], email: params[:email].presence) # ?email= to try admin pages
+    if params[:id] == "admin" # /dev/login/admin?email=…: an admin with no printer record
+      sign_in!(nil, email: params[:email].presence)
+      return redirect_to admin_root_path
+    end
+    account = PrinterAccount.load(params[:id]) # must be a real printer record
+    sign_in!(params[:id], email: params[:email].presence, name: account.name, slack_id: account.slack_id) # ?email= to try admin pages
     redirect_to dashboard_path
   rescue ArgumentError, AirtableClient::Error
     raise ActionController::RoutingError, "Not Found"

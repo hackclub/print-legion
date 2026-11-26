@@ -32,7 +32,8 @@ class SentPrintsController < ApplicationController
       files: { images: raw[:images], stls: raw[:stls], proof: raw[:proof] }
     )
     if @form.valid?
-      @form.save!
+      record_id = @form.save!
+      Event.audit("print_submitted", summary: @form.values[:program], details: { record: record_id }, **audit_who)
       redirect_to dashboard_stats_path, notice: "Print logged! It shows as pending until it's approved."
     else
       issue_token

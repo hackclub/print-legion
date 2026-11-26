@@ -1,0 +1,69 @@
+<% admin_log = @category == "admin" %>
+<% content_for :title, "admin · #{admin_log ? "admin" : "audit"} log · print legion" %>
+<% content_for :live, "dashboard" %>
+<% content_for :favicon, "guyblue.png" %>
+<% content_for :logo, "guyblue.png guyred.png guygreen.png" %>
+<%= render "admin/shared/header", section: admin_log ? :log : :audit %>
+<% path = admin_log ? :admin_log_path : :admin_audit_path %>
+<% filters = { q: @q.presence, kind: @kind.presence, from: @from&.iso8601, to: @to&.iso8601 }.compact %>
+
+<section class="dash-section">
+  <p class="dash-hint"><%= admin_log ?
+    "Everything admins did: grants sent, topped up or cancelled, prizes sent or marked, HCB connections." :
+    "What printers did: sign-ins and sign-outs, grant requests, prints submitted and grants they cancelled." %> Kept for 3 months.</p>
+  <%= form_with url: send(path), method: :get, class: "admin-search admin-log-filters" do |f| %>
+    <%= f.search_field :q, value: @q, placeholder: admin_log ? "printer, admin, purpose or grant id" : "printer or Slack ID", class: "dash-input", autocomplete: "off", spellcheck: false %>
+    <%= f.select :kind, [["every event", ""]] + @kinds.map { [Event::ACTIONS.fetch(_1, _1), _1] }, { selected: @kind }, class: "dash-input admin-select" %>
+    <label class="admin-date"><span class="control-label">from</span><%= f.date_field :from, value: @from, class: "dash-input" %></label>
+    <label class="admin-date"><span class="control-label">to</span><%= f.date_field :to, value: @to, class: "dash-input" %></label>
+    <%= f.submit "filter", class: "cta cta-cyan dash-save", name: nil %>
+    <a class="pill pill-cyan admin-csv" href="<%= send(path, filters.merge(format: :csv)) %>">CSV</a>
+  <% end %>
+
+  <% if @events.empty? %>
+    <p class="dash-empty">Nothing logged<%= " for this filter" if filters.any? %> yet.</p>
+  <% else %>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>when</th><th>event</th>
+            <% if admin_log %><th>admin</th><% end %>
+            <th>printer</th>
+            <% if admin_log %><th>amount</th><% end %>
+            <th>details</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @events.each do |e| %>
+            <tr class="<%= "is-failed" if e.result == "airtable_failed" %>">
+              <td class="admin-when"><time datetime="<%= e.created_at.utc.iso8601 %>" title="<%= e.created_at.utc.strftime("%-d %b %Y %H:%M UTC") %>"><%= e.created_at.utc.strftime("%-d %b, %H:%M") %></time></td>
+              <td><span class="admin-event is-<%= e.action.dasherize %>"><%= e.label %></span></td>
+              <% if admin_log %><td><%= e.actor&.split("@")&.first %></td><% end %>
+              <td><%= e.printer_name || (admin_log ? "" : e.actor) %><% if e.slack_id %> <span class="dash-mono"><%= e.slack_id %></span><% end %></td>
+              <% if admin_log %><td><%= e.amount_cents ? number_to_currency(e.amount_cents / 100.0, precision: (e.amount_cents % 100).zero? ? 0 : 2) : "" %></td><% end %>
+              <td class="admin-details">
+                <% if e.action == "sign_in" %><%= { "signed_in" => "signed in", "admin_only" => "admin (not a printer)", "not_a_printer" => "refused: not a printer", "no_slack_id" => "refused: no Slack ID" }.fetch(e.result.to_s, e.result) %>
+                <% else %><%= e.summary %><% end %>
+                <% if (url = e.details_hash["card_url"]) %> · <a class="u" href="<%= url %>" target="_blank" rel="noopener">card</a><% end %>
+                <% if e.result == "sending" %> · <span class="admin-warn">didn't finish: check HCB</span><% end %>
+                <% if e.result == "airtable_failed" %>
+                  <span class="admin-warn">HCB sent it, Airtable wasn't updated</span>
+                  <%= button_to "retry", admin_retry_path(id: e.id), method: :post, class: "pill pill-orange", form_class: "admin-retry-form" %>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <% pages = (@total / Admin::LogsController::PER_PAGE.to_f).ceil %>
+    <% if pages > 1 %>
+      <nav class="admin-pager" aria-label="pages">
+        <% if @page > 1 %><a class="docs-tab" href="<%= send(path, filters.merge(page: @page - 1)) %>">newer</a><% end %>
+        <span class="dash-print-meta">page <%= @page %> of <%= pages %> · <%= number_with_delimiter(@total) %> entries</span>
+        <% if @page < pages %><a class="docs-tab" href="<%= send(path, filters.merge(page: @page + 1)) %>">older</a><% end %>
+      </nav>
+    <% end %>
+  <% end %>
+</section>

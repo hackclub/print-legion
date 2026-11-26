@@ -2,12 +2,9 @@
 # admins (ADMIN_EMAILS) can see or use it. Sign in to HCB as
 # printlegion@hackclub.com before pressing "connect".
 module Admin
-  class HcbController < ApplicationController
+  class HcbController < BaseController
     STATE_TTL = 10.minutes
 
-    before_action :require_printer!
-    before_action :require_admin!
-    before_action { response.headers["Cache-Control"] = "no-store" }
     rate_limit to: 10, within: 1.minute, only: %i[connect callback]
 
     def show
@@ -37,7 +34,7 @@ module Admin
       end
 
       HcbTokenStore.save(HcbClient.exchange_code(code:, redirect_uri:))
-      Rails.logger.info("HCB connected by #{session[:email]}")
+      Event.admin("hcb_connected", actor: current_admin_email)
       redirect_to admin_hcb_path, notice: "HCB connected."
     rescue HcbClient::Error, ArgumentError => e
       Rails.logger.warn("HCB connect failed: #{e.message}")
