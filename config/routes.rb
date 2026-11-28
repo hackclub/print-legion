@@ -31,6 +31,7 @@ Rails.application.routes.draw do
     rec = /rec[A-Za-z0-9]{14}/
     get "grants", to: "grants#index"
     post "grants/requests/:request/send", to: "grants#send_request", as: :send_request, constraints: { request: rec }
+    post "grants/requests/:request/reject", to: "grants#reject_request", as: :reject_request, constraints: { request: rec }
     post "grants/:grant/topup", to: "grants#topup", as: :topup, constraints: { grant: /[A-Za-z0-9]{4,32}/ }
     post "grants/:grant/cancel", to: "grants#cancel", as: :cancel_grant, constraints: { grant: /[A-Za-z0-9]{4,32}/ }
     get "prints", to: "prints#index"

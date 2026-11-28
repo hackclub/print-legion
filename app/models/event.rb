@@ -16,6 +16,7 @@ class Event < ApplicationRecord
     "grant_sent" => "grant sent",
     "prize_sent" => "prize sent",
     "prize_marked" => "prize marked given",
+    "grant_request_rejected" => "grant request rejected",
     "grant_topped_up" => "grant topped up",
     "hcb_connected" => "HCB connected",
     "print_approved" => "print approved",

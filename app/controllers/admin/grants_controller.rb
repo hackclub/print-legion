@@ -10,12 +10,14 @@ module Admin
       queue_printers = @requests.filter_map { @printers[_1.printer_id] }.uniq
       @eligibility = checks_for(queue_printers)
       @last_grants = queue_printers.to_h { |p| [p.id, AdminDirectory.grants_for(p.id)] }
+      @active_cards = active_cards(@last_grants)
       lookup(params[:q]) if params[:q].present?
     end
 
     def send_request
       request = ShippingQueue.find(params[:request])
       return redirect_to admin_grants_path, alert: "That request was already sent." if request.sent
+      return redirect_to admin_grants_path, alert: "That request was rejected." if request.rejected
       return redirect_to admin_grants_path, alert: "That request isn't linked to a printer." unless request.printer_id
       cents = cents_param(params[:amount]) or return redirect_to admin_grants_path, alert: "Enter an amount like 10 or 12.50."
       return redirect_to admin_grants_path, alert: large_message(cents) unless large_confirmed?(cents)
@@ -28,6 +30,30 @@ module Admin
       redirect_to admin_grants_path, alert: "That request is already being sent, or was sent. Check the admin log."
     rescue GrantSender::Failed => e
       redirect_to admin_grants_path, alert: e.message
+    end
+
+    # Turns a request down (no money moves). The printer sees the reason on
+    # their grants tab and can ask again. Shares the send's lock, so a request
+    # can't be both sent and rejected.
+    def reject_request
+      request = ShippingQueue.find(params[:request])
+      return redirect_to admin_grants_path, alert: "That request was already sent." if request.sent
+      return redirect_to admin_grants_path, alert: "That request was already rejected." if request.rejected
+      reason = ShippingQueue.clean_reason(params[:reason])
+      printer = request.printer_id && AdminDirectory.printers[request.printer_id]
+      event = GrantSender.mark!(admin: admin_email, printer:, dedupe_key: "shipping:#{request.id}", action: "grant_request_rejected",
+                                summary: "Shipping grant request#{" (#{printer&.name || request.slack_id})" unless printer}#{reason.present? ? ": #{reason.truncate(120)}" : ""}",
+                                steps: [ShippingQueue.reject_step(request, reason)])
+      who = printer&.name || request.slack_id || "that printer"
+      if event.result == "ok"
+        redirect_to admin_grants_path, notice: "Rejected #{who}'s request. They can see #{reason.present? ? "why" : "it"} on their grants tab."
+      else
+        redirect_to admin_grants_path, alert: "Airtable wasn't updated, so #{who}'s request is still open. Retry it from the admin log."
+      end
+    rescue ArgumentError => e
+      redirect_to admin_grants_path, alert: e.message
+    rescue GrantSender::AlreadyDone
+      redirect_to admin_grants_path, alert: "That request is being sent or was already handled. Check the admin log."
     end
 
     def topup
@@ -71,6 +97,20 @@ module Admin
         Rails.logger.warn("Admin lookup: #{e.message}")
         nil
       end
+    end
+
+    # printer id => [[grant, live card], …] for cards still usable (active,
+    # frozen or not activated yet), newest first. Empty if HCB isn't connected.
+    def active_cards(grants_by_printer)
+      urls = grants_by_printer.values.flatten.filter_map(&:url)
+      cards = urls.any? ? GrantCard.for_urls(urls) : {}
+      grants_by_printer.transform_values do |gs|
+        gs.filter_map { |g| (card = cards[g.url]) && card.cancelable? && [g, card] }
+      end
+    rescue HcbClient::Error => e
+      Rails.logger.warn("Request cards: #{e.message}")
+      @cards_off = true
+      {}
     end
 
     def checks_for(printers)

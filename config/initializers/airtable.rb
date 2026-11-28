@@ -81,6 +81,8 @@ module AirtableConfig
     anything_else: "fldVX4TT9EtO5bS3T",
     notes: "fldJ8bUgor94JLttL",
     sent: "fldOQte7b6s5dnlja",
+    rejected: "flduZusKXM29ULTF8", # an admin turned it down; the printer can ask again
+    reject_reason: "flds7kxbf23y3z8tF", # shown to the printer
     created: "fldFVdy60x0LJcTck"
   }.freeze
 

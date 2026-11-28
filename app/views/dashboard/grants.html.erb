@@ -103,6 +103,10 @@
           <span class="dash-print-meta">
             <% if @pending_request %>
               You asked<%= " on #{@pending_request[:created].strftime("%-d %b %Y")}" if @pending_request[:created] %>. Waiting to be sent.
+            <% elsif @rejected_request %>
+              <span class="grant-rejected">Your request<%= " from #{@rejected_request[:created].strftime("%-d %b %Y")}" if @rejected_request[:created] %> wasn't approved<%= @rejected_request[:reason] ? ":" : "." %>
+                <% if @rejected_request[:reason] %><q><%= @rejected_request[:reason] %></q><% end %></span>
+              You can ask again. Questions? Ask in #printing-legion.
             <% else %>
               Request a card to cover the cost of sending out prints. It goes to <%= @account.email || "your email" %>.
             <% end %>

@@ -39,7 +39,11 @@ class DashboardController < ApplicationController
       Rails.logger.warn("Grants: #{e.message}")
       nil
     end
-    @pending_request = ShippingGrantRequest.pending_for(@account) if @grants
+    if @grants
+      status = ShippingGrantRequest.status_for(@account)
+      @pending_request = status[:pending]
+      @rejected_request = status[:rejected]
+    end
     @cards = live_cards(@grants) if @grants&.any?
   end
 

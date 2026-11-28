@@ -3196,3 +3196,51 @@ body[data-live="home"] .main {
         opacity: 0;
     }
 }
+
+/* ---------- admin: a request's active cards, and its send / reject buttons ---------- */
+.admin-request-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.admin-active-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+}
+.admin-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+}
+.admin-card-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.admin-card-list .dash-print-meta {
+    margin: 0;
+}
+.grant-rejected {
+    display: block;
+    color: var(--red-100);
+    font-weight: 600;
+}
+.grant-rejected q {
+    color: var(--dark-200);
+    font-weight: 400;
+    font-style: italic;
+}
+@media (max-width: 640px) {
+    .admin-request-actions {
+        align-items: flex-start;
+    }
+}

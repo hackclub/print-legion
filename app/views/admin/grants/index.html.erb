@@ -41,7 +41,33 @@
             <% [["anything else", r.anything_else], ["notes", r.notes]].each do |label, text| %>
               <% if text %><p class="admin-quote"><span class="control-label"><%= label %></span> <%= text %></p><% end %>
             <% end %>
+            <% if p %>
+              <% active = @active_cards[p.id] || [] %>
+              <div class="admin-active-cards">
+                <span class="control-label">active cards <span class="admin-count"><%= @cards_off ? "?" : active.size %></span></span>
+                <% if @cards_off %>
+                  <span class="dash-hint">Live card details aren't available. Is HCB connected?</span>
+                <% elsif active.empty? %>
+                  <span class="dash-hint">None: every card they've had is spent, cancelled or expired.</span>
+                <% else %>
+                  <ul class="admin-card-list">
+                    <% active.each do |g, card| %>
+                      <li>
+                        <a class="u" href="<%= g.url %>" target="_blank" rel="noopener"><%= card.purpose || g.purpose || "grant card" %></a>
+                        <span class="grant-status is-<%= card.status.dasherize %>"><%= card.status.tr("_", " ") %></span>
+                        <span class="dash-print-meta"><%= safe_join([
+                          card.balance_cents ? "#{money.(card.balance_cents)} left of #{money.(card.amount_cents.to_i)}" : money.(card.amount_cents.to_i),
+                          (g.issued && "issued #{g.issued.strftime("%-d %b")}"),
+                          (card.expires_on && "expires #{card.expires_on.strftime("%-d %b %Y")}")
+                        ].compact, " · ") %></span>
+                      </li>
+                    <% end %>
+                  </ul>
+                <% end %>
+              </div>
+            <% end %>
           </div>
+          <div class="admin-request-actions">
           <% if p&.email %>
             <details class="grant-cancel admin-send">
               <summary class="cta cta-orange dash-save">send grant</summary>
@@ -61,6 +87,18 @@
           <% else %>
             <span class="admin-warn">no email: can't send</span>
           <% end %>
+            <details class="grant-cancel admin-send">
+              <summary class="pill pill-red">reject</summary>
+              <div class="grant-cancel-panel">
+                <%= form_with url: admin_reject_request_path(request: r.id), method: :post, data: { async: "", async_remove: "#request-#{r.id}" } do |f| %>
+                  <label class="dash-field"><span class="control-label">reason (they'll see this)</span>
+                    <%= f.text_area :reason, rows: 3, maxlength: ShippingQueue::REASON_MAX, placeholder: "e.g. you still have $8 on your last shipping card", class: "dash-input" %></label>
+                  <p>No money moves. The request leaves the queue and <%= p&.name || "the printer" %> can ask again.</p>
+                  <%= f.submit "reject request", class: "cta cta-orange dash-save" %>
+                <% end %>
+              </div>
+            </details>
+          </div>
         </li>
       <% end %>
     </ol>

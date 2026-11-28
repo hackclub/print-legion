@@ -107,8 +107,8 @@ class GrantSender
 
     # Admin-only Airtable change with no money involved (e.g. a prize given by
     # hand), reserved the same way so it can't happen twice.
-    def mark!(admin:, printer:, dedupe_key:, summary:, steps:)
-      event = reserve!(action: "prize_marked", admin:, printer:, amount_cents: nil, summary:, dedupe_key:,
+    def mark!(admin:, printer:, dedupe_key:, summary:, steps:, action: "prize_marked")
+      event = reserve!(action:, admin:, printer:, amount_cents: nil, summary:, dedupe_key:,
                        details: { "steps" => steps })
       run_steps!(event)
       event
@@ -156,8 +156,8 @@ class GrantSender
     private
 
     def reserve!(action:, admin:, printer:, amount_cents:, summary:, dedupe_key:, details:)
-      Event.create!(category: "admin", action:, result: "sending", actor: admin, printer_id: printer.id,
-                    printer_name: printer.name, slack_id: printer.slack_id, amount_cents:, summary:,
+      Event.create!(category: "admin", action:, result: "sending", actor: admin, printer_id: printer&.id,
+                    printer_name: printer&.name, slack_id: printer&.slack_id, amount_cents:, summary:,
                     dedupe_key:, details: details.to_json, created_at: Time.current, updated_at: Time.current)
     rescue ActiveRecord::RecordNotUnique
       raise AlreadyDone
