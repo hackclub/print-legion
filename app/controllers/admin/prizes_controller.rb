@@ -43,6 +43,16 @@ module Admin
 
     private
 
+    # The prize box again, read fresh, for the page to swap in.
+    def prize_html
+      printer = AdminDirectory.printer!(params[:printer])
+      @email_changes = Event.recent_email_changes
+      @async_html = render_to_string(partial: "admin/prizes/prize", formats: [:html],
+                                     locals: { printer:, standing: PrizeLadder.standing(printer, params[:prize]) })
+    rescue StandardError => e
+      Rails.logger.warn("Prize box: #{e.class}: #{e.message}")
+    end
+
     # Read fresh from Airtable, so nothing is paid twice off a stale page.
     def owed_standing
       printer = AdminDirectory.printer!(params[:printer])
@@ -57,6 +67,7 @@ module Admin
     end
 
     def back(**flash)
+      prize_html if async? && params[:printer] && params[:prize]
       redirect_to admin_prizes_path(q: params[:q].presence, show: params[:show].presence), **flash
     end
   end

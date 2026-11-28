@@ -121,13 +121,13 @@
                 <p>Withdraws <b><%= usd.(pr.cost_cents) %></b> from the recipient's card, then transfers <%= usd.(pr.cost_cents) %> from
                   <b><%= pr.ysws || "the YSWS" %></b><%= row&.hcb_org ? " (hcb.hackclub.com/#{row.hcb_org})" : "" %> to Print Legion. If the card is short, the organizers get pinged and the YSWS pays the full amount.</p>
                 <% if pr.cost_cents > Admin::BaseController::LARGE_CENTS %>
-                  <%= form_with url: admin_approve_print_path(id: pr.id, **hidden.compact), method: :post do |f| %>
+                  <%= form_with url: admin_approve_print_path(id: pr.id, **hidden.compact), method: :post, data: { async: "", async_remove: "#print-#{pr.id}" } do |f| %>
                     <label class="dash-field"><span class="control-label">over $100: type <%= usd.(pr.cost_cents) %> to confirm</span>
                       <%= f.text_field :confirm, inputmode: "decimal", autocomplete: "off", required: true, class: "dash-input send-short" %></label>
                     <%= f.submit "approve and charge #{usd.(pr.cost_cents)}", class: "cta cta-orange dash-save" %>
                   <% end %>
                 <% else %>
-                  <%= button_to "approve and charge #{usd.(pr.cost_cents)}", admin_approve_print_path(id: pr.id, **hidden.compact), method: :post, class: "cta cta-orange dash-save" %>
+                  <%= button_to "approve and charge #{usd.(pr.cost_cents)}", admin_approve_print_path(id: pr.id, **hidden.compact), method: :post, class: "cta cta-orange dash-save", form: { data: { async: "", async_remove: "#print-#{pr.id}" } } %>
                 <% end %>
               </div>
             </details>
@@ -135,7 +135,7 @@
               <summary class="pill pill-cyan">approved and paid</summary>
               <div class="grant-cancel-panel">
                 <p>For a print that was already paid another way: ticks approved and fulfilled. No money moves.</p>
-                <%= button_to "mark approved and paid", admin_mark_print_paid_path(id: pr.id, **hidden.compact), method: :post, class: "cta cta-cyan dash-save" %>
+                <%= button_to "mark approved and paid", admin_mark_print_paid_path(id: pr.id, **hidden.compact), method: :post, class: "cta cta-cyan dash-save", form: { data: { async: "", async_remove: "#print-#{pr.id}" } } %>
               </div>
             </details>
           </div>

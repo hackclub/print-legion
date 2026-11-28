@@ -492,8 +492,91 @@
     });
   }
 
+  // ---------- admin: send grants, approve prints, prizes without a reload ----------
+  // Forms marked data-async post with fetch and get JSON back ({ ok, message, html }).
+  // On success the form's card is removed (data-async-remove), its box swapped for
+  // fresh markup (data-async-swap), or its panel replaced by a word (data-async-done).
+  // Money is never re-sent automatically: anything unexpected just says to check.
+  const toastBox = () => {
+    let box = $(".toasts");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "toasts";
+      box.setAttribute("role", "status");
+      box.setAttribute("aria-live", "polite");
+      document.body.append(box);
+    }
+    return box;
+  };
+  const toast = (message, ok) => {
+    const t = document.createElement("p");
+    t.className = `toast ${ok ? "toast-ok" : "toast-bad"}`;
+    t.textContent = message;
+    const close = () => { t.classList.add("is-leaving"); setTimeout(() => t.remove(), 300); };
+    t.addEventListener("click", close);
+    toastBox().append(t);
+    setTimeout(close, ok ? 6000 : 15000);
+  };
+  function asyncForms() {
+    document.addEventListener("submit", async (e) => {
+      const form = e.target.closest("form[data-async]");
+      if (!form || e.defaultPrevented) return;
+      e.preventDefault();
+      if (form.dataset.busy) return;
+      form.dataset.busy = "1";
+      const btn = $("[type=submit], button", form);
+      const label = btn && (btn.value || btn.textContent);
+      if (btn) { btn.disabled = true; if (btn.value !== undefined && btn.tagName === "INPUT") btn.value = "working…"; else btn.textContent = "working…"; }
+      const reset = () => {
+        delete form.dataset.busy;
+        if (!btn) return;
+        btn.disabled = false;
+        if (btn.tagName === "INPUT") btn.value = label; else btn.textContent = label;
+      };
+      let data;
+      try {
+        const res = await fetch(form.action, {
+          method: "POST",
+          body: new FormData(form),
+          headers: { Accept: "application/json", "X-CSRF-Token": $("meta[name=csrf-token]")?.content || "" },
+          credentials: "same-origin",
+        });
+        data = (res.headers.get("content-type") || "").includes("json") ? await res.json() : null;
+        if (!data) throw new Error(String(res.status));
+      } catch (_) {
+        reset();
+        toast("Couldn't tell if that went through (the page lost its connection or your sign-in ran out). Reload and check the admin log before trying again.", false);
+        return;
+      }
+      toast(data.message || (data.ok ? "Done." : "That didn't work."), data.ok);
+      if (!data.ok) return reset();
+      const swap = form.dataset.asyncSwap && form.closest(form.dataset.asyncSwap);
+      const gone = form.dataset.asyncRemove && $(form.dataset.asyncRemove);
+      if (swap && data.html) {
+        swap.outerHTML = data.html;
+      } else if (gone) {
+        gone.classList.add("is-leaving");
+        setTimeout(() => gone.remove(), 300);
+      } else if (form.dataset.asyncDone) {
+        // e.g. a cancelled card: its top-up and cancel panels both go
+        const span = document.createElement("span");
+        span.className = "grant-status is-cancelled";
+        span.textContent = form.dataset.asyncDone;
+        const scope = form.closest("[data-async-scope]");
+        (form.closest("details") || form).replaceWith(span);
+        if (scope) $$("details", scope).forEach((d) => d.remove());
+      } else {
+        reset();
+        form.reset();
+        const open = form.closest("details[open]");
+        if (open) open.open = false;
+      }
+    });
+  }
+
   // ---------- dashboard ----------
   function dashboard() {
+    asyncForms();
     done();
     const input = $("[data-avatar-input]");
     const name = $("[data-avatar-name]");

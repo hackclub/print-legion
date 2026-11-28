@@ -14,7 +14,7 @@
       <% @requests.each do |r| %>
         <% p = @printers[r.printer_id]; e = p && @eligibility[p.id]; past = p ? @last_grants[p.id] : [] %>
         <% last = past.first; shipping = past.count { _1.purpose == "Shipping Grant" } %>
-        <li class="dash-card admin-request">
+        <li class="dash-card admin-request" id="request-<%= r.id %>">
           <div class="admin-request-main">
             <div class="admin-who">
               <b class="admin-name"><%= p&.name || "unknown printer" %></b>
@@ -46,7 +46,7 @@
             <details class="grant-cancel admin-send">
               <summary class="cta cta-orange dash-save">send grant</summary>
               <div class="grant-cancel-panel">
-                <%= form_with url: admin_send_request_path(request: r.id), method: :post, class: "admin-send-form" do |f| %>
+                <%= form_with url: admin_send_request_path(request: r.id), method: :post, class: "admin-send-form", data: { async: "", async_remove: "#request-#{r.id}" } do |f| %>
                   <label class="dash-field">
                     <span class="control-label">amount (USD)</span>
                     <%= f.text_field :amount, value: format("%.2f", @default_cents / 100.0).delete_suffix(".00"), inputmode: "decimal", required: true, pattern: "\\d{1,4}(\\.\\d{1,2})?", class: "dash-input send-short" %>
@@ -105,13 +105,13 @@
                   </span>
                 <% end %>
               </span>
-              <span class="dash-grant-actions">
+              <span class="dash-grant-actions" data-async-scope>
                 <% if g.url %><a class="pill pill-cyan" href="<%= g.url %>" target="_blank" rel="noopener">view card</a><% end %>
                 <% if card&.cancelable? && g.hcb_id %>
                   <details class="grant-cancel">
                     <summary class="pill pill-orange">top up</summary>
                     <div class="grant-cancel-panel">
-                      <%= form_with url: admin_topup_path(grant: g.hcb_id.delete_prefix("cdg_"), q: @q), method: :post do |f| %>
+                      <%= form_with url: admin_topup_path(grant: g.hcb_id.delete_prefix("cdg_"), q: @q), method: :post, data: { async: "" } do |f| %>
                         <label class="dash-field"><span class="control-label">add (USD)</span>
                           <%= f.text_field :amount, inputmode: "decimal", required: true, pattern: "\\d{1,4}(\\.\\d{1,2})?", placeholder: "5", class: "dash-input send-short" %></label>
                         <label class="dash-field"><span class="control-label">over $100? type the amount again</span>
@@ -125,7 +125,7 @@
                     <summary class="pill pill-red">cancel</summary>
                     <div class="grant-cancel-panel">
                       <p>Cancel this grant? <%= card.balance_cents.to_i.positive? ? "The #{money.(card.balance_cents)} left goes back to Print Legion." : "" %> This can't be undone.</p>
-                      <%= button_to "yes, cancel it", admin_cancel_grant_path(grant: g.hcb_id.delete_prefix("cdg_"), q: @q), method: :post, class: "cta cta-orange dash-save" %>
+                      <%= button_to "yes, cancel it", admin_cancel_grant_path(grant: g.hcb_id.delete_prefix("cdg_"), q: @q), method: :post, class: "cta cta-orange dash-save", form: { data: { async: "", async_done: "cancelled" } } %>
                     </div>
                   </details>
                 <% end %>
