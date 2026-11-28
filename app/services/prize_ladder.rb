@@ -8,12 +8,14 @@
 class PrizeLadder
   P = AirtableConfig::PRINTERS
 
-  Prize = Struct.new(:key, :label, :amount_cents, :airtable_purpose, :hcb_purpose, keyword_init: true)
+  Prize = Struct.new(:key, :label, :amount_cents, :airtable_purpose, keyword_init: true) do
+    def hcb_purpose = GrantMessages.for(key).purpose
+  end
   PRIZES = {
-    "filament" => Prize.new(key: "filament", label: "filament", amount_cents: 20_00, airtable_purpose: "Filament", hcb_purpose: "Filament reimbursement"),
-    "packing" => Prize.new(key: "packing", label: "packing", amount_cents: 25_00, airtable_purpose: "Packaging Grant", hcb_purpose: "Packing materials"),
-    "stickers" => Prize.new(key: "stickers", label: "stickers", amount_cents: 30_00, airtable_purpose: "Stickers Grant", hcb_purpose: "Stickers"),
-    "label_printer" => Prize.new(key: "label_printer", label: "label printer", amount_cents: 60_00, airtable_purpose: "Label Printer", hcb_purpose: "Label printer")
+    "filament" => Prize.new(key: "filament", label: "filament", amount_cents: 20_00, airtable_purpose: "Filament"),
+    "packing" => Prize.new(key: "packing", label: "packing", amount_cents: 25_00, airtable_purpose: "Packaging Grant"),
+    "stickers" => Prize.new(key: "stickers", label: "stickers", amount_cents: 30_00, airtable_purpose: "Stickers Grant"),
+    "label_printer" => Prize.new(key: "label_printer", label: "label printer", amount_cents: 60_00, airtable_purpose: "Label Printer")
   }.freeze
 
   GRAMS_PER_FILAMENT = 750

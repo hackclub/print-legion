@@ -20,7 +20,7 @@ module Admin
       cents = cents_param(params[:amount]) || prize.amount_cents
       return back(alert: large_message(cents)) unless large_confirmed?(cents)
       event = GrantSender.send!(admin: admin_email, printer:, amount_cents: cents, airtable_purpose: prize.airtable_purpose,
-                                hcb_purpose: prize.hcb_purpose, one_time_use: false, dedupe_key: standing.key,
+                                kind: prize.key, one_time_use: false, dedupe_key: standing.key,
                                 action: "prize_sent", summary: prize.airtable_purpose, steps: standing.steps)
       message = "#{helpers.number_to_currency(cents / 100.0)} #{prize.label} grant sent to #{printer.name} (#{printer.email})."
       back(**(event.result == "ok" ? { notice: message } : { alert: "#{message} HCB sent it, but Airtable wasn't updated. Retry it from the admin log." }))

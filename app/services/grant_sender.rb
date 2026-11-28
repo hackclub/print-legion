@@ -14,7 +14,8 @@ class GrantSender
   class << self
     # steps: Airtable writes to make after the Grants Issued row, e.g.
     # [{ "op" => "update", "table" => …, "id" => …, "fields" => { … } }]
-    def send!(admin:, printer:, amount_cents:, airtable_purpose:, hcb_purpose:, one_time_use:, dedupe_key:,
+    # kind: a GrantMessages key (purpose, invite message and instructions on HCB).
+    def send!(admin:, printer:, amount_cents:, airtable_purpose:, kind:, one_time_use:, dedupe_key:,
               action: "grant_sent", summary: airtable_purpose, steps: [])
       raise Failed, "#{printer.name} has no email on their printer record." if printer.email.blank?
       raise Failed, "Amount must be between $1 and $500." unless amount_cents.between?(100, 50_000)
@@ -25,7 +26,9 @@ class GrantSender
       # through" can still tick the request or prize off.
       event = reserve!(action:, admin:, printer:, amount_cents:, summary:, dedupe_key:, details: { "email" => printer.email, "steps" => steps })
       begin
-        grant = HcbClient.instance.create_card_grant(amount_cents:, email: printer.email, purpose: hcb_purpose, one_time_use:)
+        message = GrantMessages.for(kind)
+        grant = HcbClient.instance.create_card_grant(amount_cents:, email: printer.email, purpose: message.purpose, one_time_use:,
+                                                     invite_message: message.invite, instructions: message.instructions)
       rescue HcbClient::Error => e
         if e.status.to_i.between?(400, 499) || e.is_a?(HcbClient::NotConnected)
           event.destroy # HCB refused: nothing was sent, so free the key for another try

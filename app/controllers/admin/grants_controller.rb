@@ -21,7 +21,7 @@ module Admin
       return redirect_to admin_grants_path, alert: large_message(cents) unless large_confirmed?(cents)
       printer = AdminDirectory.printer!(request.printer_id)
       event = GrantSender.send!(admin: admin_email, printer:, amount_cents: cents, airtable_purpose: "Shipping Grant",
-                                hcb_purpose: "Shipping Grant", one_time_use: true, dedupe_key: "shipping:#{request.id}",
+                                kind: "shipping", one_time_use: true, dedupe_key: "shipping:#{request.id}",
                                 steps: [ShippingQueue.mark_sent_step(request)])
       redirect_to admin_grants_path, **sent_flash(event, "#{helpers.number_to_currency(cents / 100.0)} shipping grant sent to #{printer.name} (#{printer.email}).")
     rescue GrantSender::AlreadyDone
