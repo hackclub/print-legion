@@ -19,7 +19,7 @@
     <a class="hc-banner" href="https://hackclub.com/"><img src="https://assets.hackclub.com/banners/2026.svg" alt="Hack Club"></a>
     <div class="page">
       <%= render "shared/nav" %>
-      <main class="main"><%= yield %></main>
+      <main class="main"><%= content_for?(:admin_page) ? yield(:admin_page) : yield %></main>
       <%= render "shared/footer" %>
     </div>
   </body>

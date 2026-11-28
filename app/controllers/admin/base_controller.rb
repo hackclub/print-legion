@@ -1,6 +1,7 @@
 # Every admin page: only for ADMIN_EMAILS (others get a 404), never cached.
 module Admin
   class BaseController < ApplicationController
+    layout "admin"
     before_action :require_admin!
     before_action { response.headers["Cache-Control"] = "no-store" }
     # Every admin form (sends, top-ups, cancels, prizes, retries).

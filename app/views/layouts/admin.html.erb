@@ -1,0 +1,7 @@
+<%# Admin pages: the usual layout, with the page inside a green frame that
+    joins the green "admin" tab. %>
+<% content_for :admin_page do %>
+  <%= render "shared/back" %>
+  <div class="admin-frame"><%= yield %></div>
+<% end %>
+<%= render template: "layouts/application" %>

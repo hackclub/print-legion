@@ -1,5 +1,5 @@
 <%# Admin pages: the dashboard tabs, then a row of admin sections. %>
-<%= render "dashboard/header", title: "admin", active: :admin %>
+<%= render "dashboard/header", title: "admin", active: :admin, back: false %>
 <nav class="admin-tabs" aria-label="admin">
   <% { grants: [admin_grants_path, "grants"], prints: [admin_prints_path, "prints"], prizes: [admin_prizes_path, "prizes"],
        ysws: [admin_ysws_index_path, "YSWS"], audit: [admin_audit_path, "audit log"],
