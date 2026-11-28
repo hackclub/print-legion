@@ -1,0 +1,12 @@
+<% content_for :title, "lost · print legion" %>
+<section class="lost">
+  <p class="lost-code" aria-hidden="true">
+    <span>4</span><%= image_tag "benchy.png", alt: "", class: "lost-boat" %><span>4</span>
+  </p>
+  <h1 class="notice-title">this page got lost in the mail</h1>
+  <p class="notice-body">We checked under the print bed and in the filament drawer. The link might be old, or have a typo in it.</p>
+  <div class="lost-actions">
+    <a class="cta cta-orange" href="<%= root_path %>">back home</a>
+    <a class="cta cta-cyan" href="<%= prints_path %>">see the prints</a>
+  </div>
+</section>

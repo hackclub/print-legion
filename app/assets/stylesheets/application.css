@@ -3246,3 +3246,61 @@ body[data-live="home"] .main {
         align-items: flex-start;
     }
 }
+
+/* ---------- 404 ---------- */
+.lost {
+    align-self: center;
+    margin: auto 0;
+    max-width: 520px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+    padding: 40px 16px 56px;
+}
+.lost-code {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--display);
+    font-size: 160px;
+    line-height: 1;
+    color: var(--red-100);
+}
+.lost-boat {
+    width: 128px;
+    height: auto;
+    image-rendering: pixelated;
+    animation: lost-bob 3s ease-in-out infinite;
+}
+@keyframes lost-bob {
+    0%,
+    100% {
+        transform: translateY(0) rotate(-8deg);
+    }
+    50% {
+        transform: translateY(-10px) rotate(6deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .lost-boat {
+        animation: none;
+    }
+}
+.lost-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 10px;
+}
+@media (max-width: 640px) {
+    .lost-code {
+        font-size: 110px;
+    }
+    .lost-boat {
+        width: 88px;
+    }
+}

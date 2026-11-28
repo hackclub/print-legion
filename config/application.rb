@@ -39,5 +39,9 @@ module PrintLegion
 
     # Don't generate system test files.
     config.generators.system_tests = nil
+
+    # "Not found" (including admin pages for non-admins) gets the site's own
+    # 404 page; every other error keeps the plain pages in public/.
+    config.exceptions_app = ->(env) { ErrorsController.dispatch(env) }
   end
 end
