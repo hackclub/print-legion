@@ -6,7 +6,13 @@ class GrantLedger
 
   class << self
     # [{ purpose:, amount:, url:, issued: }], newest first. Raises AirtableClient::Error.
+    # Cached for a minute, keyed on the grant links, so a new grant shows at once.
     def for_account(account)
+      key = "grants:v1:#{account.id}:#{Digest::SHA256.hexdigest(account.grant_ids.sort.join(","))[0, 16]}"
+      Rails.cache.fetch(key, expires_in: 1.minute) { fetch(account) }
+    end
+
+    def fetch(account)
       client = AirtableClient.instance
       jobs = account.grant_ids.each_slice(40).map do |ids|
         formula = "OR(#{ids.map { "RECORD_ID()='#{_1}'" }.join(",")})"

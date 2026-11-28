@@ -1,8 +1,12 @@
 # Everything the site reads from Airtable, split by how fresh it needs to be.
 #
 #   profiles      names, bios, countries, links, avatars -> cached (hours)
-#   stats         prints + grams per printer, totals     -> live (15s shared window)
-#   recent_prints newest approved prints with photos     -> live (15s shared window)
+#   stats         prints + grams per printer, totals     -> live (refreshed every 15s)
+#   recent_prints newest approved prints with photos     -> live (refreshed every 15s)
+#
+# All three are served from cache and refreshed in the background (SwrCache),
+# so visitors don't wait on Airtable. A printer's own edits update their
+# profile straight away (refresh_profile).
 #
 # Only printers ticked "active?" are exposed: inactive ones get no profile,
 # no rank and no name on their prints. Program totals (kgs, spools,
@@ -26,14 +30,28 @@ class PrinterDirectory
 
     # ---- cached -----------------------------------------------------------
 
-    def profiles
-      cached = Rails.cache.read("profiles:v1")
-      return cached if cached
+    PROFILES_KEY = "profiles:v2"
+    STATS_KEY = "live:stats:v2"
 
-      fresh = fetch_profiles
-      Rails.cache.write("profiles:v1", fresh, expires_in: profile_ttl(fresh))
-      fresh
+    # Refreshed in the background with a quarter of their life left: picture
+    # links from Airtable expire, so they're never served past profile_ttl.
+    def profiles
+      SwrCache.fetch(PROFILES_KEY, fresh_for: ->(p) { profile_ttl(p) * 0.75 }, keep_for: ->(p) { profile_ttl(p) }) { fetch_profiles }
     end
+
+    # One printer's profile, read now and put in the cached list (or taken
+    # out, if they're inactive), so their own edits show straight away.
+    def refresh_profile(id)
+      rec = client.find(P[:table], id)
+      SwrCache.update(PROFILES_KEY) do |all|
+        rec["fields"][P[:active]] ? all.merge(id => profile_from(rec)) : all.except(id)
+      end
+    rescue AirtableClient::Error => e
+      Rails.logger.warn("Couldn't refresh profile #{id}: #{e.message}")
+      SwrCache.stale!(PROFILES_KEY)
+    end
+
+    def stats_changed! = SwrCache.stale!(STATS_KEY)
 
     def countries
       profiles.values.map(&:country).compact.tally.sort_by { |name, n| [-n, name] }.map(&:first)
@@ -42,18 +60,15 @@ class PrinterDirectory
     # ---- live -------------------------------------------------------------
 
     def stats
-      Rails.cache.fetch("live:stats:v1", expires_in: AirtableConfig::LIVE_TTL, race_condition_ttl: 5) do
-        fetch_stats
-      end
+      SwrCache.fetch(STATS_KEY, fresh_for: AirtableConfig::LIVE_TTL, keep_for: 1.day) { fetch_stats }
     end
 
     # photos_only: the home page strips only show real photos; the prints tab
     # shows every print and uses a placeholder where there's no photo.
     def recent_prints(limit: 20, offset: nil, photos_only: false)
-      key = "live:prints:v2:#{limit}:#{offset}:#{photos_only}"
-      Rails.cache.fetch(key, expires_in: AirtableConfig::LIVE_TTL, race_condition_ttl: 5) do
-        fetch_prints(limit, offset, photos_only)
-      end
+      key = "live:prints:v3:#{limit}:#{offset}:#{photos_only}"
+      # Photo links from Airtable last about 2 hours: never serve them past 1.
+      SwrCache.fetch(key, fresh_for: AirtableConfig::LIVE_TTL, keep_for: 1.hour) { fetch_prints(limit, offset, photos_only) }
     end
 
     # "Korea, South" -> "South Korea"; blank -> nil.
@@ -77,19 +92,21 @@ class PrinterDirectory
       batches = client.parallel(*PROFILE_PARTITIONS.map { |re|
         -> { client.list(P[:table], fields:, formula: %(AND({active?}, REGEX_MATCH(RECORD_ID(), "#{re}"))), all_pages: true).first }
       })
-      batches.flatten.uniq { _1["id"] }.select { _1["fields"][P[:active]] }.to_h do |rec|
-        f = rec["fields"]
-        avatar = Array(f[P[:profile_picture]]).first
-        [rec["id"], Profile.new(
-          id: rec["id"],
-          name: f[P[:display_name]].to_s.strip.presence || "printer",
-          country: f[P[:country]].presence,
-          website: normalize_url(f[P[:website]]),
-          slack_id: f[P[:slack_id]].to_s.strip.presence,
-          bio: f[P[:bio]].to_s.strip,
-          avatar: avatar&.dig("thumbnails", "large", "url") || avatar&.dig("url")
-        )]
-      end
+      batches.flatten.uniq { _1["id"] }.select { _1["fields"][P[:active]] }.to_h { [_1["id"], profile_from(_1)] }
+    end
+
+    def profile_from(rec)
+      f = rec["fields"]
+      avatar = Array(f[P[:profile_picture]]).first
+      Profile.new(
+        id: rec["id"],
+        name: f[P[:display_name]].to_s.strip.presence || "printer",
+        country: f[P[:country]].presence,
+        website: normalize_url(f[P[:website]]),
+        slack_id: f[P[:slack_id]].to_s.strip.presence,
+        bio: f[P[:bio]].to_s.strip,
+        avatar: avatar&.dig("thumbnails", "large", "url") || avatar&.dig("url")
+      )
     end
 
     def fetch_stats
@@ -110,8 +127,8 @@ class PrinterDirectory
       active = everyone.select { |_, s| s["active"] }.transform_values { _1.except("active") }
 
       # A printer became active since profiles were cached: refresh on next view.
-      cached = Rails.cache.read("profiles:v1")
-      Rails.cache.delete("profiles:v1") if cached && (active.keys - cached.keys).any?
+      cached = SwrCache.read(PROFILES_KEY)&.value
+      SwrCache.stale!(PROFILES_KEY) if cached && (active.keys - cached.keys).any?
 
       grams = everyone.values.sum { _1["grams"] }
       {

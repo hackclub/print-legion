@@ -88,6 +88,7 @@ class DashboardController < ApplicationController
     raise ShippingGrantRequest::AlreadyPending unless Rails.cache.write(lock, true, unless_exist: true, expires_in: 30.seconds)
     begin
       ShippingGrantRequest.create!(account)
+      PrinterAccount.forget(account.id)
     rescue AirtableClient::Error
       Rails.cache.delete(lock) # nothing was made, so let them try again
       raise

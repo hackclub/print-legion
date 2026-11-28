@@ -136,6 +136,7 @@ class GrantSender
       raise
     ensure
       AdminDirectory.forget!
+      PrinterAccount.forget(event.printer_id) if event.printer_id
     end
 
     # An admin's answer after checking HCB for a send or top-up that never

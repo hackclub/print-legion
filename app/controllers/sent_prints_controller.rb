@@ -33,6 +33,7 @@ class SentPrintsController < ApplicationController
     )
     if @form.valid?
       record_id = @form.save!
+      PrinterAccount.forget(@account.id) # so the new print shows at once
       Event.audit("print_submitted", summary: @form.values[:program], details: { record: record_id }, **audit_who)
       redirect_to dashboard_stats_path, notice: "Print logged! It shows as pending until it's approved."
     else

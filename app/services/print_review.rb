@@ -66,13 +66,15 @@ class PrintReview
       fields = { ysws: R[:program], weight: R[:weight_grams], shipping: R[:shipping_cost] }
       client.update(R[:table], id, changes.to_h { |k, (_, v)| [fields[k], v] }, typecast: true)
       YswsDirectory.forget!
+      counts_changed! if changes.key?(:ysws)
       changes
     end
 
     # Card id => [[print id, recipient Slack ID, printer record], …] across every
     # print, to spot one card used for different recipients.
+    # Only a warning on the review page, so a few minutes old is fine.
     def card_usage
-      Rails.cache.fetch("prints:card-usage:v1", expires_in: 2.minutes) do
+      SwrCache.fetch("prints:card-usage:v2", fresh_for: 2.minutes, keep_for: 6.hours) do
         rows, = client.list(R[:table], fields: R.values_at(:recipient_grant, :recipient, :printer), all_pages: true)
         rows.each_with_object({}) do |r, usage| # plain Hash: it goes in the cache
           f = r["fields"]
@@ -82,8 +84,36 @@ class PrintReview
       end
     end
 
+    # YSWS name (lowercase) => { total:, pending: } for the YSWS tab. Reads
+    # three small fields instead of whole prints.
+    def ysws_counts
+      SwrCache.fetch(COUNTS_KEY, fresh_for: 2.minutes, keep_for: 6.hours) do
+        rows, = client.list(R[:table], fields: R.values_at(:program, :approved, :created), all_pages: true)
+        rows.each_with_object({}) do |r, counts| # plain Hash: it goes in the cache
+          f = r["fields"]
+          c = (counts[f[R[:program]].to_s.strip.downcase] ||= { total: 0, pending: 0 })
+          c[:total] += 1
+          created = (Time.zone.parse(f[R[:created]].to_s) rescue nil) || (Time.zone.parse(r["createdTime"].to_s) rescue nil)
+          c[:pending] += 1 if !f[R[:approved]] && created && created >= REVIEW_SINCE
+        end
+      end
+    end
+
+    COUNTS_KEY = "prints:ysws-counts:v1"
+
+    # Bumped whenever a print is approved or edited, so printers' cached
+    # print lists (PrinterAccount.prints) show it straight away.
+    def version = Rails.cache.fetch("prints:version") { 0 }
+
+    def counts_changed!
+      SwrCache.stale!(COUNTS_KEY)
+      Rails.cache.write("prints:version", Time.now.to_f)
+    end
+
     def mark!(id, approved:, fulfilled:)
       client.update(R[:table], id, { R[:approved] => approved, R[:fulfilled] => fulfilled })
+      counts_changed!
+      AdminDirectory.forget! # printers' approved totals (prizes)
     end
 
     private

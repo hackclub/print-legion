@@ -41,7 +41,15 @@ class PrinterAccount
 
     # ---- reading ---------------------------------------------------------------
 
+    # The printer's own record, cached for 30 seconds (every dashboard page
+    # needs it). Their own saves clear it (forget), so changes show at once.
     def load(id)
+      Rails.cache.fetch("account:v1:#{id}", expires_in: 30.seconds) { load_fresh(id) }
+    end
+
+    def forget(id) = Rails.cache.delete("account:v1:#{id}")
+
+    def load_fresh(id)
       fields = P.values_at(:display_name, :profile_picture, :bio, :website, :email, :country, :active, :slack_id, :hackatime,
                            :total_grams, :prints, :grants, :shipping_requests)
       rec = client.find(P[:table], id, fields:)
@@ -67,7 +75,13 @@ class PrinterAccount
     end
 
     # The printer's prints, newest first, fetched 40 IDs at a time in parallel.
+    # Cached for a minute, keyed on the print links, so a new print shows at once.
     def prints(account)
+      key = "account-prints:v1:#{account.id}:#{PrintReview.version}:#{Digest::SHA256.hexdigest(account.print_ids.sort.join(","))[0, 16]}"
+      Rails.cache.fetch(key, expires_in: 1.minute) { fetch_prints(account) }
+    end
+
+    def fetch_prints(account)
       fields = R.values_at(:created, :program, :print_image, :sent_to_country, :weight_grams, :tracking,
                            :shipping_cost, :approved, :duplicate, :shipping_grant, :message_url, :printer, :recipient)
       jobs = account.print_ids.each_slice(40).map do |ids|
@@ -121,8 +135,9 @@ class PrinterAccount
       return [] if changes.empty?
 
       client.update(P[:table], id, changes.to_h { |k, v| [P[k], v] })
-      expire_public_profiles
-      Rails.cache.delete("live:stats:v1") if changes.key?(:active) # rank list follows active printers
+      forget(id)
+      expire_public_profiles(id)
+      PrinterDirectory.stats_changed! if changes.key?(:active) # rank list follows active printers
       changes.keys.map { { display_name: "name", bio: "bio", website: "website", country: "country", active: "active status" }[_1] }
     end
 
@@ -143,8 +158,8 @@ class PrinterAccount
       fields[P[:website]] = clean_website(website) if website.to_s.strip.present?
       fields[P[:profile_picture]] = [{ url: avatar_url }] if avatar_url.to_s.start_with?("https://")
       rec = client.create(P[:table], fields)
-      expire_public_profiles
-      Rails.cache.delete("live:stats:v1")
+      expire_public_profiles(rec["id"])
+      PrinterDirectory.stats_changed!
       rec["id"]
     end
 
@@ -214,7 +229,8 @@ class PrinterAccount
       raise Invalid, "Airtable didn't take the picture. Try again?" unless fresh
       # Keep only the new picture.
       client.update(P[:table], id, { P[:profile_picture] => [{ "id" => fresh["id"] }] })
-      expire_public_profiles
+      forget(id)
+      expire_public_profiles(id)
     end
 
     # The printer's email, which is also their HCB email (grants go there).
@@ -231,6 +247,7 @@ class PrinterAccount
 
       old = client.find(P[:table], id).dig("fields", P[:email]).to_s.strip.presence
       client.update(P[:table], id, { P[:email] => email })
+      forget(id)
       [old, email]
     end
 
@@ -271,7 +288,8 @@ class PrinterAccount
       url.match?(%r{\Ahttps://[^\s]+\z}) ? url : nil
     end
 
-    # The public printers list caches profiles for hours; show changes now.
-    def expire_public_profiles = Rails.cache.delete("profiles:v1")
+    # The public printers list caches profiles for hours; show this printer's
+    # changes now.
+    def expire_public_profiles(id) = PrinterDirectory.refresh_profile(id)
   end
 end

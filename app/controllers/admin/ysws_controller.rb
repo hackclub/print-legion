@@ -11,8 +11,7 @@ module Admin
               else @all_rows
               end
       @missing = YswsDirectory.every_name.reject { |n| @all_rows.any? { _1.name.casecmp?(n) } }
-      counts = PrintReview.list(status: "all").group_by { _1.ysws.to_s.downcase }
-      @counts = counts.transform_values { |ps| { total: ps.size, pending: ps.count(&:reviewable?) } }
+      @counts = PrintReview.ysws_counts
       @people = SlackDirectory.people(@rows.flat_map(&:organizers))
     end
 
