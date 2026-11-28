@@ -1301,6 +1301,8 @@ body[data-live="home"] .main {
 }
 .admin-frame .dash-admin-tab.is-active {
     position: relative;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
 }
 /* the active tab runs down into the frame's edge below it */
 .admin-frame .dash-admin-tab.is-active::after {
