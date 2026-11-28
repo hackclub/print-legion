@@ -32,20 +32,6 @@
     </div>
 
     <label class="dash-field">
-      <span class="control-label">HCB shipping card</span>
-      <span class="dash-hint">This is the card you bought the label with. If you haven't bought a label yet, don't fill this form!</span>
-      <% if @grants.any? { _1[:url] } %>
-        <%= f.select :shipping_grant,
-              @grants.select { _1[:url] }.map { |g| ["#{g[:purpose] || "grant card"}#{g[:amount] ? " · #{number_to_currency(g[:amount], precision: (g[:amount] % 1).zero? ? 0 : 2)}" : ""} · #{link_label.(g[:url])}", g[:url]] },
-              { include_blank: "pick a card…", selected: v[:shipping_grant] },
-              { required: true, class: "dash-input send-select#{bad.(:shipping_grant)}" } %>
-      <% else %>
-        <p class="send-error">You don't have a grant card yet. <a class="u" href="<%= dashboard_grants_path %>">Request a shipping grant</a> first.</p>
-      <% end %>
-      <%= err.(:shipping_grant) %>
-    </label>
-
-    <label class="dash-field">
       <span class="control-label">#printing-legion message URL</span>
       <span class="dash-hint">The link to <b>your</b> message posting the prints, not the request post.</span>
       <%= f.url_field :message_url, value: v[:message_url], required: true, placeholder: "https://hackclub.slack.com/archives/C083P4FJM46/p1750383693439…", class: "dash-input#{bad.(:message_url)}" %>
@@ -88,6 +74,20 @@
       <span class="dash-toggle-text">
         <b>delivered in person</b>
       </span>
+    </label>
+
+    <label class="dash-field" data-ship-only>
+      <span class="control-label">HCB shipping card</span>
+      <span class="dash-hint">This is the card you bought the label with. If you haven't bought a label yet, don't fill this form!</span>
+      <% if @grants.any? { _1[:url] } %>
+        <%= f.select :shipping_grant,
+              @grants.select { _1[:url] }.map { |g| ["#{g[:purpose] || "grant card"}#{g[:amount] ? " · #{number_to_currency(g[:amount], precision: (g[:amount] % 1).zero? ? 0 : 2)}" : ""} · #{link_label.(g[:url])}", g[:url]] },
+              { include_blank: "pick a card…", selected: v[:shipping_grant] },
+              { required: true, class: "dash-input send-select#{bad.(:shipping_grant)}" } %>
+      <% else %>
+        <p class="send-error">You don't have a grant card yet. <a class="u" href="<%= dashboard_grants_path %>">Request a shipping grant</a> first.</p>
+      <% end %>
+      <%= err.(:shipping_grant) %>
     </label>
 
     <label class="dash-field" data-ship-only>

@@ -75,9 +75,10 @@ class SentPrint
       v[:tracking] = IN_PERSON_TRACKING
       v[:shipping_cost] = "0"
       @files[:proof] = []
+      v[:shipping_grant] = "" # no label was bought, so no shipping card
     end
 
-    need(:shipping_grant, @grant_urls.include?(v[:shipping_grant]), "Pick one of your grant cards.")
+    need(:shipping_grant, in_person? || @grant_urls.include?(v[:shipping_grant]), "Pick the grant card you bought the label with.")
     need(:message_url, v[:message_url].match?(MESSAGE_URL), "Paste the link to your message in #printing-legion.")
     need(:recipient, v[:recipient].upcase.match?(SLACK_ID), "That doesn't look like a Slack ID (it starts with U).")
     need(:recipient, v[:recipient].upcase != @account.slack_id.to_s.upcase, "That's your own Slack ID. Put the Slack ID of the person you printed for.")
@@ -116,7 +117,7 @@ class SentPrint
     fields = {
       R[:printer] => [@account.id],
       R[:slack_id] => @account.slack_id,
-      R[:shipping_grant] => v[:shipping_grant],
+      R[:shipping_grant] => v[:shipping_grant].presence,
       R[:message_url] => v[:message_url],
       R[:recipient] => v[:recipient].upcase,
       R[:github_url] => v[:github_url],
@@ -129,7 +130,7 @@ class SentPrint
       R[:anything_else] => v[:anything_else].presence,
       R[:files_location] => v[:files_location].presence
     }.compact
-    record = client.create(R[:table], fields, typecast: true) # adds a new YSWS's option on first use
+    record = client.create(R[:table], fields.compact, typecast: true) # adds a new YSWS's option on first use
     begin
       jobs = { R[:shipping_proof] => [:proof, PROOF_TYPES], R[:print_image] => [:images, IMAGE_TYPES],
                R[:stl_file] => [:stls, MODEL_TYPES] }.flat_map do |field, (kind, types)|
